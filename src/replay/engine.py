@@ -53,10 +53,9 @@ def replay(
     # so evidence scrubs them everywhere - deliberately not all params, so
     # legitimate business data (loan_amount, etc.) stays visible and useful
     # in evidence. ParamSpec has no per-field secret flag today (a
-    # documented schema gap), so this infers from the same name patterns
-    # redact_dict already uses.
+    # documented schema gap), so this infers from the name, as redact_dict does.
     for key, value in params.items():
-        if any(pattern in key.lower() for pattern in safety.secret_param_patterns):
+        if safety.is_secret_name(key):
             evidence.add_secret(str(value))
     # Fail closed: with escalation off there is no one to ask, so a call that
     # needs approval is refused up front, before the browser is touched.
