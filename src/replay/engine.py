@@ -88,24 +88,26 @@ def _run_steps(
     # assume the page is already at the target - nothing else establishes
     # that, so replay must navigate there first, same as discovery does
     # before Claude's loop starts. Found missing via live testing.
-    page.goto(target_url)
+    try:
+        page.goto(target_url)
+    except Exception as e:
+        return _blocked_failure(page, guard, evidence, None) or _hard_failure(
+            page, None, f"The target page to open: {type(e).__name__}"
+        )
 
     # Gives a human exactly one chance to recover, from either trigger
     # point below (a failed step, or a failed checkpoint) - never both,
     # so a replay can't pause-and-wait forever.
     escalated = False
-    approved = False  # one approval covers every risky step of this run
+    # Approval is asked once, before the final click (the submit), so the
+    # person sees the whole form filled in, on every page, before it is sent.
+    clicks = [s.index for s in artifact.steps if s.action == "click"]
+    approval_step = clicks[-1] if clicks and requires_human_confirmation("click", params, safety) else None
 
     for step in artifact.steps:
-        if (
-            enable_escalation
-            and not approved
-            and step.action == "click"
-            and requires_human_confirmation("click", params, safety)
-        ):
+        if enable_escalation and step.index == approval_step:
             if not _ask_approval(page, evidence, artifact.capability_id, step, params):
                 return ReplayResult(status="approval_denied")
-            approved = True
             if changed := _form_changes(page, artifact, step, params):
                 evidence.log_event("form_changed_during_approval", step_index=step.index, steps=changed)
                 return _hard_failure(
@@ -139,6 +141,8 @@ def _run_steps(
 
     if not escalated:
         _wait_for_end_state(page, artifact)
+    if blocked := _blocked_failure(page, guard, evidence, None):
+        return blocked  # e.g. the last click's result page redirected off-site
 
     # Known outcomes checked before the checkpoint - a loose checkpoint
     # match could otherwise coincidentally overlap with a known-outcome page.
@@ -175,6 +179,17 @@ def _run_steps(
     return ReplayResult(status="success", outputs=outputs)
 
 
+def _blocked_failure(
+    page: Page, guard: NavigationGuard, evidence: EvidenceLogger, step_index: int | None
+) -> ReplayResult | None:
+    if not guard.blocked:
+        return None
+    url = guard.blocked[0]
+    guard.blocked.clear()
+    evidence.log_event("navigation_blocked", step_index=step_index, url=url)
+    return _hard_failure(page, step_index, f"The page to stay on the allowed site, but it tried to open {url}")
+
+
 def _hard_failure(page: Page, step_index: int | None, expected: str) -> ReplayResult:
     return ReplayResult(
         status="hard_failure",
@@ -201,14 +216,18 @@ def _ask_approval(page: Page, evidence: EvidenceLogger, capability_id: str, step
 
 
 def _form_changes(page: Page, artifact: Artifact, before: Step, params: dict) -> list[int]:
-    """Indices of the fill/select steps before `before` whose field no longer
-    holds what replay put there. What was approved is what gets submitted."""
+    """Indices of the fill/select steps on the current page (after the last
+    click or navigation before `before`) whose field no longer holds what
+    replay put there. What was approved is what gets submitted. Fields on
+    earlier pages are gone by now, which is not a change."""
+    earlier = [s for s in artifact.steps if s.index < before.index]
+    last_move = max((s.index for s in earlier if s.action in ("click", "navigate")), default=0)
     changed = []
-    for step in artifact.steps:
-        if step.index >= before.index or step.action not in ("fill", "select_option") or step.locator is None:
+    for step in earlier:
+        if step.index <= last_move or step.action not in ("fill", "select_option") or step.locator is None:
             continue
         try:
-            current = resolve_locator(page, step.locator).input_value()
+            current = resolve_locator(page, step.locator).input_value(timeout=1000)
         except Exception:
             current = None
         if current != substitute(step.value, params):

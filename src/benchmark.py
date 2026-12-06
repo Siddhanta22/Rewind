@@ -186,7 +186,7 @@ def _print_table(report: dict) -> None:
     print("|---|---|---|")
     print(f"| Runs | {d['runs'] if d else '-'} | {r['runs'] if r else '-'} |")
     print(f"| Success rate | {d['success_rate']:.0%} | {r['success_rate']:.0%} |" if d and r else "")
-    if d and r:
+    if d and r and d["seconds"] and r["loan_seconds"]:
         print(f"| Median time (s) | {d['seconds']['median']} | {r['loan_seconds']['median']} (loan only), "
               f"{r['total_seconds']['median']} (login + loan) |")
         print(f"| p95 time (s) | - | {r['total_seconds']['p95']} (login + loan) |")

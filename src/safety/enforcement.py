@@ -36,13 +36,18 @@ def check_url_allowed(url: str, config: SafetyConfig) -> None:
 
 
 class NavigationGuard:
-    """Refuses any page navigation that leaves the allowlist, whatever caused
-    it: a navigate step, a link click, a form post or a script redirect.
-    Checking only navigate steps let a click on an off-site link through.
+    """Refuses any navigation of the page itself that leaves the allowlist,
+    whatever caused it: a navigate step, a link click, a form post or a
+    script redirect. Checking only navigate steps let a click on an off-site
+    link through. Off-site iframes (widgets, ads) are left alone: they don't
+    move the page anywhere.
+
+    Blocked URLs collect in `blocked`; the caller decides what a block means
+    (a failed replay step, a refused discovery action) and clears it.
 
         with NavigationGuard(page, config) as guard:
             ...act...
-            guard.raise_if_blocked()
+            if guard.blocked: ...
     """
 
     def __init__(self, page: Page, config: SafetyConfig):
@@ -52,7 +57,7 @@ class NavigationGuard:
 
     def _handle(self, route: Route) -> None:
         request = route.request
-        if request.is_navigation_request():
+        if request.is_navigation_request() and request.frame.parent_frame is None:
             try:
                 check_url_allowed(request.url, self.config)
             except SafetyViolation:
@@ -67,11 +72,6 @@ class NavigationGuard:
 
     def __exit__(self, *exc: object) -> None:
         self.page.unroute("**/*", self._handle)
-
-    def raise_if_blocked(self) -> None:
-        if self.blocked:
-            url, self.blocked = self.blocked[0], []
-            raise SafetyViolation(f"Navigation off the allowlist was blocked: {url!r}")
 
 
 def check_action_allowed(action: str, config: SafetyConfig) -> None:

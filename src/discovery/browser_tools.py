@@ -83,7 +83,9 @@ class BrowserTools:
             check_action_allowed("navigate", self.safety)
             self.page.goto(url)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"navigate blocked or failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"navigate blocked or failed: {e}")
+        if blocked := self._blocked():  # an allowed URL that redirected off-site
+            return blocked
         return ToolResult(ok=True, observation=snapshot_text(self.page))
 
     def click(self, strategy: str, value: str, reasoning: str = "") -> ToolResult:
@@ -109,8 +111,10 @@ class BrowserTools:
         try:
             self.page.locator(selector).first.fill(resolved_text, timeout=3000)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"fill failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"fill failed: {e}")
         _wait_for_settle(self.page)
+        if blocked := self._blocked():
+            return blocked
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
@@ -123,8 +127,10 @@ class BrowserTools:
         try:
             self.page.locator(selector).first.select_option(option, timeout=3000)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"select_option failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"select_option failed: {e}")
         _wait_for_settle(self.page)
+        if blocked := self._blocked():
+            return blocked
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),

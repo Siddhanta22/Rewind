@@ -67,14 +67,16 @@ def compile_artifact(
 
 
 INPUT_TOOLS = ("fill", "select_option")
+MIN_SCRUB_LENGTH = 3
 
 
 def _successful_entries(raw_log: RawActionLog) -> list[RawLogEntry]:
     """Only entries that actually succeeded, in order. Typing into the same
     field again before the next click or navigation is a correction ("typed
     it wrong, fixed it"), so only the last of those is kept. Clicks and
-    navigations are always kept: pressing the same "Next" button on two
-    pages, or visiting two pages, are two real steps. Deliberately does not
+    navigations are kept: pressing the same "Next" button on two pages, or
+    visiting two pages, are two real steps. Only a click repeated straight
+    away on the same element is dropped as a retry. Deliberately does not
     use Claude's self-reported successful_step_indices."""
     ok_entries = [e for e in raw_log.entries if e.ok and e.tool != "read_state"]
 
@@ -87,6 +89,8 @@ def _successful_entries(raw_log: RawActionLog) -> list[RawLogEntry]:
     kept: list[RawLogEntry] = []
     filled_later: set[tuple] = set()  # fields typed into again before the next click/navigate
     for e in reversed(ok_entries):
+        if e.tool == "click" and kept and kept[-1].tool == "click" and identity(kept[-1]) == identity(e):
+            continue  # the same button pressed again straight away is a retry, not a second step
         if e.tool not in INPUT_TOOLS:
             filled_later.clear()
         elif identity(e) in filled_later:
@@ -160,7 +164,8 @@ def _scrub_examples(text: str, task: DiscoveryTask) -> str:
     reports on failure, so a call for another account would be told it
     expected 12345. Swap each example value for its placeholder."""
     for inp in task.inputs:
-        if inp.value and not inp.secret:
+        # Very short values ("1") also appear in unrelated text ("step 1")
+        if len(inp.value) >= MIN_SCRUB_LENGTH and not inp.secret:
             text = re.sub(rf"(?<!\w){re.escape(inp.value)}(?!\w)", f"{{{inp.name}}}", text)
     return text
 
