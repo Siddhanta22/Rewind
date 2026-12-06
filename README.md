@@ -260,5 +260,6 @@ tests/                 unit tests
 - Authentication on the server and per user credentials.
 - Let the MCP server flag "element not found" failures so an agent can tell an operator a repair is needed.
 - Having Claude propose the `extract` rules and moving `request_loan` off the code registry.
+- Let recording reuse recordings. Recordings can already be chained at replay time (the MCP server runs `login` before every tool), but discovery can't use them: a new workflow that starts by logging in has Claude work the login out again. Giving Claude a tool per saved artifact would let it replay a known part instead of exploring it, making recording cheaper, and the new artifact could reference `login` rather than copy its steps, so a repair to one carries into the other.
 - More workflows, starting with transfer funds, find transactions and bill pay, and a second app to show one recording approach working across different systems.
 - A small web console for run history, screenshots and approvals.
