@@ -4,6 +4,7 @@ of success / known_outcome / hard_failure.
 """
 
 import time
+from collections.abc import Callable
 
 from playwright.sync_api import Page
 
@@ -13,6 +14,7 @@ from src.escalation.handoff import (
     request_approval,
     request_intervention,
 )
+from src.locator_utils import build_selector
 from src.observability.logger import EvidenceLogger
 from src.page_utils import safe_text_snippet
 from src.safety.config import SafetyConfig
@@ -25,17 +27,21 @@ from src.safety.enforcement import (
     check_url_allowed,
     requires_human_confirmation,
 )
-from src.schema import Artifact, Step
+from src.schema import Artifact, Locator, Step
 
 from .checkpoint import evaluate_condition
 from .extractors import extract_outputs
-from .locators import resolve_locator
-from .result import FailureDetail, ReplayResult
+from .locators import LocatorResolutionError, resolve_locator
+from .result import FailureDetail, Repair, ReplayResult
 from .substitution import substitute
 
 END_STATE_TIMEOUT_MS = 5000
 POLL_INTERVAL_MS = 100
 POLL_CONDITION_TIMEOUT_MS = 200
+
+# Given the live page and a step whose element can't be found, proposes a
+# new locator for it, or None. See src/repair/ for the Claude-backed one.
+Repairer = Callable[[Page, Step], "Locator | None"]
 
 
 def replay(
@@ -46,6 +52,7 @@ def replay(
     safety: SafetyConfig,
     evidence: EvidenceLogger,
     enable_escalation: bool = False,
+    repairer: Repairer | None = None,
 ) -> ReplayResult:
     target_url = rebase(artifact.target.base_url)
     check_url_allowed(target_url, safety)
@@ -70,8 +77,8 @@ def replay(
     # Every navigation, not just navigate steps, must stay on the allowlist:
     # a click on an off-site link is refused here too.
     with NavigationGuard(page, safety) as guard:
-        return _run_steps(page, artifact, params, target_url, guard,
-                          safety=safety, evidence=evidence, enable_escalation=enable_escalation)
+        return _run_steps(page, artifact, params, target_url, guard, safety=safety, evidence=evidence,
+                          enable_escalation=enable_escalation, repairer=repairer)
 
 
 def _run_steps(
@@ -84,6 +91,7 @@ def _run_steps(
     safety: SafetyConfig,
     evidence: EvidenceLogger,
     enable_escalation: bool,
+    repairer: Repairer | None,
 ) -> ReplayResult:
     # Deterministic bootstrap, mirroring discovery: the artifact's steps
     # assume the page is already at the target - nothing else establishes
@@ -104,18 +112,34 @@ def _run_steps(
     # person sees the whole form filled in, on every page, before it is sent.
     clicks = [s.index for s in artifact.steps if s.action == "click"]
     approval_step = clicks[-1] if clicks and requires_human_confirmation("click", params, safety) else None
+    # The steps as this run is actually doing them: a repaired step replaces
+    # the saved one, so later checks (e.g. the approval re-check) use it too.
+    steps = list(artifact.steps)
+    repairs: list[Repair] = []
 
-    for step in artifact.steps:
+    for position, step in enumerate(steps):
         if enable_escalation and step.index == approval_step:
             if not _ask_approval(page, evidence, artifact.capability_id, step, params):
                 return ReplayResult(status="approval_denied")
-            if changed := _form_changes(page, artifact, step, params):
+            if changed := _form_changes(page, steps, step, params):
                 evidence.log_event("form_changed_during_approval", step_index=step.index, steps=changed)
                 return _hard_failure(
                     page, step.index, f"The form to stay as approved, but steps {changed} changed during the pause"
                 )
         try:
-            _execute_step(page, step, params, safety)
+            try:
+                _execute_step(page, step, params, safety)
+            except LocatorResolutionError:
+                # Never on the approved submit: the person approved a click on
+                # the saved button, not on whatever a repair would find instead.
+                allowed = None if step.index == approval_step else repairer
+                if not (repair := _repair(page, step, steps, allowed, evidence)):
+                    raise
+                repaired = step.model_copy(update={"locator": repair.new})
+                _execute_step(page, repaired, params, safety)
+                # Kept only once the repaired step has actually worked
+                step = steps[position] = repaired
+                repairs.append(repair)
             if guard.blocked:
                 raise SafetyViolation("navigation blocked")
         except Exception as exc:
@@ -176,8 +200,68 @@ def _run_steps(
         evidence.log_event("output_extraction_failed", error=str(e))
         return _hard_failure(page, None, str(e))
 
-    evidence.log_event("replay_success", outputs=outputs, escalated=escalated)
-    return ReplayResult(status="success", outputs=outputs)
+    evidence.log_event("replay_success", outputs=outputs, escalated=escalated, repaired_steps=len(repairs))
+    return ReplayResult(status="success", outputs=outputs, repairs=repairs, escalated=escalated)
+
+
+def _repair(
+    page: Page, step: Step, steps: list[Step], repairer: Repairer | None, evidence: EvidenceLogger
+) -> Repair | None:
+    """Ask the repairer for a new locator for a step whose element is gone,
+    and keep it only if it points at exactly one visible element of the
+    right kind that no other step uses. A guess that fails these checks is
+    rejected and the step fails as it would have without repair."""
+    if repairer is None or step.locator is None:
+        return None
+    try:
+        proposed = repairer(page, step)
+    except Exception as e:
+        evidence.log_event("repair_failed", step_index=step.index, error=f"{type(e).__name__}: {e}")
+        return None
+    if proposed is None:
+        evidence.log_event("repair_failed", step_index=step.index, error="no proposal")
+        return None
+    problem = _repair_problem(page, step, steps, proposed)
+    if problem:
+        evidence.log_event("repair_rejected", step_index=step.index, proposed=proposed.model_dump(), reason=problem)
+        return None
+    evidence.log_event("step_repaired", step_index=step.index, old=step.locator.model_dump(),
+                       new=proposed.model_dump())
+    return Repair(step_index=step.index, old=step.locator, new=proposed)
+
+
+# What each action can act on: a field for fill, a dropdown for
+# select_option, something pressable for click.
+_FITS_ACTION = """([el, action]) => {
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  const pressable = ['button', 'submit', 'reset', 'image'];
+  if (action === 'fill') return tag === 'textarea' || (tag === 'input' && !pressable.includes(type)
+    && !['checkbox', 'radio', 'file', 'hidden'].includes(type));
+  if (action === 'select_option') return tag === 'select';
+  return tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button'
+    || (tag === 'input' && pressable.includes(type));
+}"""
+
+
+def _repair_problem(page: Page, step: Step, steps: list[Step], proposed: Locator) -> str | None:
+    try:
+        matches = page.locator(build_selector(proposed.strategy, proposed.value))
+        found = matches.count()
+        if found != 1 or not matches.first.is_visible():
+            return f"matches {found} elements, not exactly one visible element"
+        element = matches.first.element_handle(timeout=1000)
+        if not page.evaluate(_FITS_ACTION, [element, step.action]):
+            return f"the element can't take a {step.action} action"
+        for other in steps:
+            if other.index == step.index or other.locator is None:
+                continue
+            theirs = page.locator(build_selector(other.locator.strategy, other.locator.value))
+            if theirs.count() and page.evaluate("([a, b]) => a === b", [element, theirs.first.element_handle()]):
+                return f"step {other.index} already uses that element"
+    except Exception as e:
+        return f"could not check it: {type(e).__name__}"
+    return None
 
 
 def _blocked_failure(
@@ -216,12 +300,12 @@ def _ask_approval(page: Page, evidence: EvidenceLogger, capability_id: str, step
     return request_approval(page, context, evidence)
 
 
-def _form_changes(page: Page, artifact: Artifact, before: Step, params: dict) -> list[int]:
+def _form_changes(page: Page, steps: list[Step], before: Step, params: dict) -> list[int]:
     """Indices of the fill/select steps on the current page (after the last
     click or navigation before `before`) whose field no longer holds what
     replay put there. What was approved is what gets submitted. Fields on
     earlier pages are gone by now, which is not a change."""
-    earlier = [s for s in artifact.steps if s.index < before.index]
+    earlier = [s for s in steps if s.index < before.index]
     last_move = max((s.index for s in earlier if s.action in ("click", "navigate")), default=0)
     changed = []
     for step in earlier:
@@ -258,13 +342,15 @@ def run_chain(
     safety: SafetyConfig,
     evidence: EvidenceLogger,
     enable_escalation: bool = False,
+    repairer: Repairer | None = None,
 ) -> list[ReplayResult]:
     """The composition mechanism for login -> request_loan: a loop over
     (artifact, params) pairs sharing one page, short-circuiting if any
     non-final call doesn't succeed."""
     results = []
     for artifact, params in calls:
-        result = replay(page, artifact, params, safety=safety, evidence=evidence, enable_escalation=enable_escalation)
+        result = replay(page, artifact, params, safety=safety, evidence=evidence,
+                        enable_escalation=enable_escalation, repairer=repairer)
         results.append(result)
         if result.status != "success":
             break
