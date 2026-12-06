@@ -30,7 +30,7 @@ Agents can only replay. They can't trigger a recording, which keeps costs predic
 | Playwright | Drives a real Chromium browser. It is Claude's eyes, because it turns each page into an accessibility tree (a short list of roles and names that works even on old markup with no test ids), and its hands, because it does the clicking, typing and dropdown picking. Replay uses it too, with nobody steering. |
 | Pydantic | Defines the artifact as a typed, versioned schema, so a recording is data you can validate, diff and review, not a chat transcript. |
 | Replay engine | Plain Python. It swaps placeholders for real values, finds each element using the locator saved at recording time (with a fallback), waits for the expected end state, reads the outputs and labels the result as success, known outcome or hard failure. |
-| Self repair | Optional, terminal only. When a step's element can't be found, one Claude call proposes a new locator for that step alone. The fix is saved as the next version of the artifact and only used for good once a person approves it. |
+| Self repair | Optional, terminal only. When a step's locator finds no element, or now finds several, one Claude call proposes a new locator for that step alone. The fix is saved as the next version of the artifact and only used for good once a person approves it. |
 | MCP server | Turns each artifact into a tool an agent can call. It validates the arguments, applies the safety rules, runs the replay and sends back a small JSON reply. |
 | Docker | Runs ParaBank locally, so tests don't depend on a public demo that wipes its own data. |
 
@@ -98,17 +98,19 @@ A recording is only useful while the page still looks like it did. To measure ho
 | Down payment moves above the amount | ok | ok |
 | A new optional field appears | ok | ok |
 | The amount id and submit label both change | fails at step 1 | ok, 2 repaired |
-| A promo with its own "Apply Now" button appears first | fails | fails |
+| A promo with its own "Apply Now" button appears first | fails at step 4, nothing clicked | ok, 1 repaired |
 | The confirmation heading is reworded | fails | fails |
-| **Survived** | **5 of 12** | **10 of 12**, none silently wrong |
+| **Survived** | **5 of 12** | **11 of 12**, none silently wrong |
 
-Measured 2026-12-06 with `claude-sonnet-5`. The 10 repairs took one API call each, about 1,300 input and 180 output tokens, so roughly $0.004 per repaired step against about $0.08 to record the workflow again. A repaired case takes about 6 s, half of it the 3 s replay waits before deciding an element is gone. Raw data is in [`benchmarks/robustness.json`](benchmarks/robustness.json).
+Measured 2026-12-06 with `claude-sonnet-5`. The 11 repairs took one API call each, about 1,400 input and 270 output tokens, so roughly $0.005 per repaired step against about $0.08 to record the workflow again. A repaired case took 5 to 18 s depending on how many steps needed fixing: each repair is a 3 s wait before replay decides an element is gone, plus the Claude call. Raw data is in [`benchmarks/robustness.json`](benchmarks/robustness.json).
 
-The two failures are outside what repair is for. Repair only runs when an element can't be found. In the promo case the saved locator does find an "Apply Now" button, just the wrong one, so replay clicks the promo and then fails because the result never appears. In the heading case every step works and only the final check fails. Both fail loudly rather than reporting a false success.
+The promo case is the subtle one. The saved locator, "the button named Apply Now", still finds a button, but now finds two, and the promo comes first. Replay used to press the first match, so it clicked the promo. Now a locator has to match exactly one visible element, during recording as well as replay, so two matches stops the step before anything is clicked and hands it to repair. Claude is told the locator matches two elements, not that it matches none, and anchored the button to the loan form's own table. When it was first told "no longer matches", it proposed another locator that still matched both, which the checks rejected.
+
+The one remaining failure is outside what repair is for: when the confirmation heading is reworded, every step works and only the final check fails. It fails loudly rather than reporting a false success, and needs a new recording.
 
 How a repair is kept safe:
 
-- It only runs when a step's element is missing, never for a refused navigation, a wrong dropdown value or a failed final check.
+- It only runs when a step's locator doesn't point at exactly one visible element, never for a refused navigation, a wrong dropdown value or a failed final check.
 - The proposed locator must match exactly one visible element, of a kind that fits the action (a text box for typing, a dropdown for picking, a button or link for clicking), that no other step already uses. Otherwise the step fails as it would have without repair.
 - The submit a person approved is never repaired, because that would be a click nobody approved.
 - A repair is recorded only once the repaired step has worked, and not at all if a person had to finish the run by hand.
@@ -238,7 +240,7 @@ tests/                 unit tests
 - Through MCP there is no live approval. A risky request is refused, and nobody can approve it on the spot.
 - Where an output sits on the page is written by hand as an `extract` rule (a regex or a table). Claude doesn't discover it, and `request_loan` still reads its outputs through a small code registry.
 - Self repair only works in the terminal. Through MCP a changed page is still a hard failure naming the step, and an operator has to run the workflow with `--repair` and approve the fix.
-- Repair fixes a missing element, not a wrong one. If a change makes a saved locator match a different element, like a second button with the same label, replay acts on it. In the benchmark that ended in a failed final check, but a different page could do something unwanted first.
+- A locator that matches one element can still be the wrong one, if a change removes the right element and something else takes over its name. Replay only knows a locator stopped pointing at exactly one thing, not what that thing is for.
 - The robustness benchmark uses a copy of the loan form with changes I chose. It shows the kinds of change repair handles, not how often real apps make them.
 - `get_account_overview` returns every account, which is a large reply for a customer with many. There is no paging.
 - Secrets are redacted by guessing from field names like `password`. The schema has no per field flag yet.
@@ -249,7 +251,6 @@ tests/                 unit tests
 - CI on GitHub that starts the ParaBank container and runs the tests and a real replay.
 - An approval queue for the MCP path, so a person can approve a held request instead of it being refused, plus an audit log of every tool call.
 - Authentication on the server and per user credentials.
-- Treat a saved locator that suddenly matches several elements as broken, so the promo case above is repaired instead of clicked.
 - Let the MCP server flag "element not found" failures so an agent can tell an operator a repair is needed.
 - Having Claude propose the `extract` rules and moving `request_loan` off the code registry.
 - More workflows, starting with transfer funds, find transactions and bill pay, and a second app to show one recording approach working across different systems.
