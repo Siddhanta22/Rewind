@@ -36,13 +36,29 @@ RUNS_ROOT = ROOT / "runs"
 SESSION_CAPABILITY = "login"
 SAFETY = SafetyConfig()
 JSON_TYPES = {"string": "string", "number": "number", "boolean": "boolean"}
-ERROR_STATUSES = {"invalid_request", "hard_failure", "server_error"}
+
+# Every status a tool call can return: (what the agent should do, is it an error).
+# Replay's own statuses plus the ones this server adds. A test checks that
+# every ReplayStatus is listed, so a new one can't go missing from INSTRUCTIONS.
+STATUSES: dict[str, tuple[str, bool]] = {
+    "success": ("read outputs", False),
+    "known_outcome": ("the app gave a recorded, expected answer; read outcome_id", False),
+    "hard_failure": ("the page did not do what was recorded; failed_at names the step", True),
+    "approval_denied": ("a person declined the request; do not retry it", False),
+    "invalid_request": ("fix the arguments and call again", True),
+    "needs_human_approval": (
+        "ask a person to confirm, then retry through a person-approved path",
+        False,
+    ),
+    "server_error": ("the run stopped unexpectedly; tell a person, with the run_id", True),
+}
+ERROR_STATUSES = {status for status, (_, is_error) in STATUSES.items() if is_error}
 
 INSTRUCTIONS = (
     "Each tool replays a recorded browser workflow on a banking app. Results come back "
-    "as JSON with a status: success (read outputs), known_outcome, hard_failure, "
-    "invalid_request, or needs_human_approval (ask a person to confirm, then retry "
-    "through a person-approved path). A denied loan is a normal success result, not a failure."
+    "as JSON with a status: "
+    + "; ".join(f"{status} ({what})" for status, (what, _) in STATUSES.items())
+    + ". A denied loan is a normal success result, not a failure."
 )
 
 

@@ -15,10 +15,13 @@ class FailureDetail(BaseModel):
     observed_text_snippet: str
 
 
+# approval_denied: a person at the terminal declined a step that needed
+# their approval. Nothing broke; the run stopped before that step.
+ReplayStatus = Literal["success", "known_outcome", "hard_failure", "approval_denied"]
+
+
 class ReplayResult(BaseModel):
-    # approval_denied: a person at the terminal declined a step that needed
-    # their approval. Nothing broke; the run stopped before that step.
-    status: Literal["success", "known_outcome", "hard_failure", "approval_denied"]
+    status: ReplayStatus
     outputs: dict[str, Any] = Field(default_factory=dict)
     outcome_id: str | None = None
     failure_detail: FailureDetail | None = None

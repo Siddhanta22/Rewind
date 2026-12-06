@@ -4,12 +4,13 @@ is stubbed, so nothing here touches the network."""
 
 import asyncio
 import json
+from typing import get_args
 
 import pytest
 from mcp import Client
 
 from src import mcp_server
-from src.replay.result import FailureDetail, ReplayResult
+from src.replay.result import FailureDetail, ReplayResult, ReplayStatus
 
 
 def call(tool: str, arguments: dict):
@@ -147,3 +148,11 @@ def test_an_unexpected_error_comes_back_as_a_server_error_without_its_text(monke
     assert "secret.htm" not in json.dumps(payload)
     log = next(tmp_path.rglob("log.jsonl")).read_text()
     assert "ERR_CONNECTION_REFUSED" in log  # the details stay in the local run log
+
+
+def test_instructions_name_every_status_a_call_can_return():
+    replay_statuses = set(get_args(ReplayStatus))
+    assert replay_statuses <= mcp_server.STATUSES.keys()
+    for status in mcp_server.STATUSES:
+        assert status in mcp_server.INSTRUCTIONS
+    assert mcp_server.ERROR_STATUSES == {"hard_failure", "invalid_request", "server_error"}
