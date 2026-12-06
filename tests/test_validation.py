@@ -99,3 +99,27 @@ def test_loan_amounts_in_the_real_artifact_cannot_be_negative():
     for name in ("loan_amount", "down_payment"):
         call = {"loan_amount": 100, "down_payment": 10, "from_account_id": "1", name: -5}
         assert validate_params(loan, call) is not None, name
+
+
+def _run_cli(monkeypatch, *args):
+    def must_not_run(*a, **k):
+        raise AssertionError("a bad call must not get as far as the browser or the run log")
+
+    monkeypatch.setattr(run, "sync_playwright", must_not_run)
+    monkeypatch.setattr(run, "EvidenceLogger", must_not_run)
+    monkeypatch.setattr(sys, "argv", ["run", *args])
+    with pytest.raises(SystemExit) as exit_info:
+        run.main()
+    return exit_info.value.code
+
+
+def test_the_cli_finds_its_artifacts_from_any_folder(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert _run_cli(monkeypatch, "--capability", "request_loan", "--param", "down_payment=10") == 2
+    assert "loan_amount" in capsys.readouterr().err  # read the real artifact, then rejected the call
+
+
+def test_an_unknown_capability_is_named_with_the_ones_that_exist(monkeypatch, capsys):
+    assert _run_cli(monkeypatch, "--capability", "transfer_funds") == 2
+    err = capsys.readouterr().err
+    assert "transfer_funds" in err and "request_loan" in err and "get_account_overview" in err

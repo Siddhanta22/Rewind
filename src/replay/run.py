@@ -11,6 +11,7 @@ Usage:
 import argparse
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
@@ -22,6 +23,12 @@ from src.schema import Artifact
 
 from .engine import run_chain
 from .validation import validate_params
+
+ARTIFACTS = Path(__file__).resolve().parents[2] / "artifacts"
+
+
+def _load(capability: str) -> Artifact:
+    return Artifact.model_validate_json((ARTIFACTS / f"{capability}.json").read_text())
 
 
 def _parse_params(raw: list[str]) -> dict[str, str]:
@@ -42,11 +49,15 @@ def main() -> None:
     args = parser.parse_args()
     params = _parse_params(args.param)
 
-    login_artifact = Artifact.model_validate_json(open("artifacts/login.json").read())
+    available = sorted(p.stem for p in ARTIFACTS.glob("*.json"))
+    if args.capability not in available:
+        parser.error(f"no recorded capability named {args.capability!r}. Available: {available}")
+
+    login_artifact = _load("login")
     target_artifact = None
     safety = SafetyConfig()
     if args.capability != "login":
-        target_artifact = Artifact.model_validate_json(open(f"artifacts/{args.capability}.json").read())
+        target_artifact = _load(args.capability)
         # Before the run log or the browser exist: a bad call should cost nothing
         if problem := validate_params(target_artifact, params):
             parser.error(f"{problem} Declared inputs: {[p.name for p in target_artifact.inputs]}")

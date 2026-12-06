@@ -11,6 +11,7 @@ Usage:
 import argparse
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
@@ -73,7 +74,7 @@ def main() -> None:
 
         if result.status == "success":
             artifact = compile_artifact(raw_log, task, result.finish_payload, run_id=run_id)
-            out_path = f"artifacts/{args.capability}.json"
+            out_path = Path(__file__).resolve().parents[2] / "artifacts" / f"{args.capability}.json"
             with open(out_path, "w") as f:
                 f.write(artifact.model_dump_json(indent=2))
             print(f"artifact saved: {out_path}")
