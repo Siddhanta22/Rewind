@@ -28,7 +28,7 @@ from playwright.sync_api import Browser, sync_playwright
 
 from src.artifacts import load_artifact
 from src.config import base_url, login_params
-from src.discovery.claude_loop import MODEL, run_tool_loop
+from src.discovery.claude_loop import MODEL, Usage, run_tool_loop
 from src.discovery.raw_log import RawActionLog
 from src.discovery.tasks import TASKS
 from src.observability.logger import EvidenceLogger
@@ -76,8 +76,15 @@ def _stats(values: list[float]) -> dict | None:
     }
 
 
-def _cost(input_tokens: float, output_tokens: float) -> float:
-    return input_tokens * PRICE_IN_PER_M / 1e6 + output_tokens * PRICE_OUT_PER_M / 1e6
+# Prompt caching: reads cost a tenth of the input price, 5-minute writes 1.25x.
+CACHE_READ_MULTIPLIER = 0.1
+CACHE_WRITE_MULTIPLIER = 1.25
+
+
+def _cost(usage: Usage) -> float:
+    input_equivalent = (usage.input_tokens + usage.cache_read_tokens * CACHE_READ_MULTIPLIER
+                        + usage.cache_write_tokens * CACHE_WRITE_MULTIPLIER)
+    return input_equivalent * PRICE_IN_PER_M / 1e6 + usage.output_tokens * PRICE_OUT_PER_M / 1e6
 
 
 def bench_discovery(browser: Browser, runs: int, loan_amount: str, down_payment: str,
@@ -111,7 +118,9 @@ def bench_discovery(browser: Browser, runs: int, loan_amount: str, down_payment:
             "api_calls": result.usage.api_calls,
             "input_tokens": result.usage.input_tokens,
             "output_tokens": result.usage.output_tokens,
-            "cost_usd": round(_cost(result.usage.input_tokens, result.usage.output_tokens), 4),
+            "cache_read_tokens": result.usage.cache_read_tokens,
+            "cache_write_tokens": result.usage.cache_write_tokens,
+            "cost_usd": round(_cost(result.usage), 4),
         })
         print(f"discovery {i + 1}/{runs}: {rows[-1]}")
         time.sleep(delay)
@@ -241,7 +250,11 @@ def main() -> None:
             "headless": True,
             "target": base_url(),
         },
-        "pricing_usd_per_million_tokens": {"input": PRICE_IN_PER_M, "output": PRICE_OUT_PER_M},
+        "pricing_usd_per_million_tokens": {
+            "input": PRICE_IN_PER_M, "output": PRICE_OUT_PER_M,
+            "cache_read": PRICE_IN_PER_M * CACHE_READ_MULTIPLIER,
+            "cache_write": PRICE_IN_PER_M * CACHE_WRITE_MULTIPLIER,
+        },
         "params": {"loan_amount": args.loan_amount, "down_payment": args.down_payment},
         "summary": report,
         "discovery_runs": discovery,

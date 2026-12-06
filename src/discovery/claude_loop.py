@@ -27,8 +27,18 @@ MODEL = "claude-sonnet-5"
 @dataclass
 class Usage:
     api_calls: int = 0
-    input_tokens: int = 0
+    input_tokens: int = 0  # uncached input only
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+
+    def add(self, usage: Any) -> None:
+        """Count one response's usage."""
+        self.api_calls += 1
+        self.input_tokens += usage.input_tokens
+        self.output_tokens += usage.output_tokens
+        self.cache_read_tokens += getattr(usage, "cache_read_input_tokens", 0) or 0
+        self.cache_write_tokens += getattr(usage, "cache_creation_input_tokens", 0) or 0
 
 
 @dataclass
@@ -82,12 +92,18 @@ def run_tool_loop(
             return LoopResult(status="stuck", finish_payload=None, steps_taken=turn, usage=usage)
         turn += 1
 
+        # Every turn resends tools, system prompt and all earlier turns;
+        # caching up to the newest turn lets the next request read that
+        # prefix at a tenth of the input price instead of paying for it again.
         response = client.messages.create(
-            model=MODEL, max_tokens=1024, system=system_prompt, tools=TOOLS, messages=messages
+            model=MODEL,
+            max_tokens=1024,
+            system=system_prompt,
+            tools=TOOLS,
+            messages=messages,
+            cache_control={"type": "ephemeral"},
         )
-        usage.api_calls += 1
-        usage.input_tokens += response.usage.input_tokens
-        usage.output_tokens += response.usage.output_tokens
+        usage.add(response.usage)
 
         tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
         if not tool_use_blocks:

@@ -66,9 +66,7 @@ class ClaudeRepairer:
             tool_choice={"type": "auto", "disable_parallel_tool_use": True},
             messages=[{"role": "user", "content": _prompt(page, step)}],
         )
-        self.usage.api_calls += 1
-        self.usage.input_tokens += response.usage.input_tokens
-        self.usage.output_tokens += response.usage.output_tokens
+        self.usage.add(response.usage)
 
         calls = [b for b in response.content if b.type == "tool_use" and b.name == "propose_locator"]
         if not calls:
