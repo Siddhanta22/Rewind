@@ -79,10 +79,10 @@
         "strategy": "id_attribute",
         "value": "fromAccountId",
         "fallback": null,
-        "reasoning": "The from account dropdown has id=\"fromAccountId\", select the specified account 12345"
+        "reasoning": "The from account dropdown has id=\"fromAccountId\", select the specified account {from_account_id}"
       },
       "value": "{from_account_id}",
-      "description": "The from account dropdown has id=\"fromAccountId\", select the specified account 12345"
+      "description": "The from account dropdown has id=\"fromAccountId\", select the specified account {from_account_id}"
     },
     {
       "index": 4,
