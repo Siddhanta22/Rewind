@@ -24,16 +24,17 @@ from pathlib import Path
 import anthropic
 from anthropic.resources.messages import Messages
 from dotenv import load_dotenv
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, sync_playwright
 
-from src.config import app_url, base_url
+from src.artifacts import load_artifact
+from src.config import base_url, login_params
 from src.discovery.claude_loop import MODEL, run_tool_loop
 from src.discovery.raw_log import RawActionLog
 from src.discovery.tasks import TASKS
 from src.observability.logger import EvidenceLogger
+from src.page_utils import login_by_hand
 from src.replay.engine import replay
 from src.safety.config import SafetyConfig
-from src.schema import Artifact
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,15 +62,9 @@ class _LLMCallCounter:
         Messages.create = self._orig
 
 
-def _login(page: Page) -> None:
-    page.goto(app_url("index.htm"))
-    page.fill('input[name="username"]', os.environ["PARABANK_USERNAME"])
-    page.fill('input[name="password"]', os.environ["PARABANK_PASSWORD"])
-    page.click('input[type="submit"]')
-    page.wait_for_load_state("networkidle")
-
-
-def _stats(values: list[float]) -> dict:
+def _stats(values: list[float]) -> dict | None:
+    if not values:
+        return None  # e.g. every login failed, so no loan step was timed
     xs = sorted(values)
     n = len(xs)
     return {
@@ -94,15 +89,16 @@ def bench_discovery(browser: Browser, runs: int, loan_amount: str, down_payment:
         elif inp.name == "down_payment":
             inp.value = down_payment
     client = anthropic.Anthropic()
+    creds = login_params()
 
     rows = []
     for i in range(runs):
         context = browser.new_context()
         page = context.new_page()
-        _login(page)
+        login_by_hand(page, creds)
         page.goto(task.target_url)
         evidence = EvidenceLogger(f"discovery_{i}", "discovery", safety, evidence_root=tmp)
-        evidence.add_secret(os.environ["PARABANK_PASSWORD"])
+        evidence.add_secret(creds["password"])
 
         start = time.perf_counter()
         result = run_tool_loop(page, task, client, RawActionLog(), evidence, safety)
@@ -124,9 +120,9 @@ def bench_discovery(browser: Browser, runs: int, loan_amount: str, down_payment:
 
 def bench_replay(browser: Browser, runs: int, params: dict, tmp: Path,
                  safety: SafetyConfig, delay: float) -> tuple[list[dict], int]:
-    login = Artifact.model_validate_json((ROOT / "artifacts/login.json").read_text())
-    loan = Artifact.model_validate_json((ROOT / "artifacts/request_loan.json").read_text())
-    creds = {"username": os.environ["PARABANK_USERNAME"], "password": os.environ["PARABANK_PASSWORD"]}
+    login = load_artifact("login")
+    loan = load_artifact("request_loan")
+    creds = login_params()
 
     rows = []
     with _LLMCallCounter() as counter:
@@ -190,7 +186,7 @@ def _print_table(report: dict) -> None:
     print("|---|---|---|")
     print(f"| Runs | {d['runs'] if d else '-'} | {r['runs'] if r else '-'} |")
     print(f"| Success rate | {d['success_rate']:.0%} | {r['success_rate']:.0%} |" if d and r else "")
-    if d and r:
+    if d and r and d["seconds"] and r["loan_seconds"]:
         print(f"| Median time (s) | {d['seconds']['median']} | {r['loan_seconds']['median']} (loan only), "
               f"{r['total_seconds']['median']} (login + loan) |")
         print(f"| p95 time (s) | - | {r['total_seconds']['p95']} (login + loan) |")

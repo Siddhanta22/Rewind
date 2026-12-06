@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-09-20T04:18:06+00:00",
+  "generated_at": "2026-12-06T21:48:50+00:00",
   "environment": {
     "python": "3.10.7",
     "playwright": "1.62.0",
     "anthropic_sdk": "0.122.0",
     "model": "claude-sonnet-5",
     "headless": true,
-    "target": "parabank.parasoft.com (public demo app)"
+    "target": "http://localhost:8080/parabank"
   },
   "pricing_usd_per_million_tokens": {
     "input": 2.0,
@@ -21,33 +21,33 @@
       "runs": 3,
       "success_rate": 1.0,
       "seconds": {
-        "min": 12.47,
-        "median": 13.05,
-        "p95": 13.28,
-        "max": 13.28,
-        "mean": 12.93
+        "min": 12.3,
+        "median": 12.53,
+        "p95": 13.07,
+        "max": 13.07,
+        "mean": 12.63
       },
       "api_calls_mean": 6,
-      "input_tokens_mean": 34445,
-      "output_tokens_mean": 1040,
-      "cost_usd_mean": 0.0793
+      "input_tokens_mean": 34128,
+      "output_tokens_mean": 1077,
+      "cost_usd_mean": 0.079
     },
     "replay": {
       "runs": 20,
       "success_rate": 1.0,
       "total_seconds": {
-        "min": 1.44,
-        "median": 1.54,
-        "p95": 1.87,
-        "max": 2.28,
-        "mean": 1.62
+        "min": 0.42,
+        "median": 0.45,
+        "p95": 0.63,
+        "max": 0.67,
+        "mean": 0.48
       },
       "loan_seconds": {
-        "min": 0.39,
-        "median": 0.41,
-        "p95": 0.52,
-        "max": 0.57,
-        "mean": 0.43
+        "min": 0.21,
+        "median": 0.21,
+        "p95": 0.27,
+        "max": 0.32,
+        "mean": 0.22
       },
       "llm_api_calls_measured": 0,
       "loan_outcomes": {
@@ -59,27 +59,27 @@
   "discovery_runs": [
     {
       "status": "success",
-      "seconds": 12.47,
+      "seconds": 12.53,
       "api_calls": 6,
-      "input_tokens": 34201,
-      "output_tokens": 1000,
-      "cost_usd": 0.0784
+      "input_tokens": 33912,
+      "output_tokens": 1035,
+      "cost_usd": 0.0782
     },
     {
       "status": "success",
-      "seconds": 13.28,
+      "seconds": 12.3,
       "api_calls": 6,
-      "input_tokens": 34480,
-      "output_tokens": 1073,
-      "cost_usd": 0.0797
+      "input_tokens": 34126,
+      "output_tokens": 1057,
+      "cost_usd": 0.0788
     },
     {
       "status": "success",
-      "seconds": 13.05,
+      "seconds": 13.07,
       "api_calls": 6,
-      "input_tokens": 34655,
-      "output_tokens": 1046,
-      "cost_usd": 0.0798
+      "input_tokens": 34346,
+      "output_tokens": 1140,
+      "cost_usd": 0.0801
     }
   ],
   "replay_runs": [
@@ -87,161 +87,161 @@
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.35,
-      "loan_seconds": 0.52,
-      "total_seconds": 1.87
+      "login_seconds": 0.36,
+      "loan_seconds": 0.26,
+      "total_seconds": 0.62
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.08,
-      "loan_seconds": 0.43,
-      "total_seconds": 1.51
+      "login_seconds": 0.25,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.47
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.09,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.49
+      "login_seconds": 0.24,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.09,
-      "loan_seconds": 0.39,
-      "total_seconds": 1.48
+      "login_seconds": 0.22,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.43
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.09,
-      "loan_seconds": 0.43,
-      "total_seconds": 1.52
+      "login_seconds": 0.31,
+      "loan_seconds": 0.32,
+      "total_seconds": 0.63
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.07,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.47
+      "login_seconds": 0.22,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.21,
-      "loan_seconds": 0.42,
-      "total_seconds": 1.63
+      "login_seconds": 0.23,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.31,
-      "loan_seconds": 0.42,
-      "total_seconds": 1.73
+      "login_seconds": 0.22,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.44
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.12,
-      "loan_seconds": 0.42,
-      "total_seconds": 1.54
+      "login_seconds": 0.25,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.21,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.62
+      "login_seconds": 0.23,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.44
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.29,
-      "loan_seconds": 0.52,
-      "total_seconds": 1.81
+      "login_seconds": 0.21,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.42
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.85,
-      "loan_seconds": 0.43,
-      "total_seconds": 2.28
+      "login_seconds": 0.3,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.52
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.23,
-      "loan_seconds": 0.41,
-      "total_seconds": 1.64
+      "login_seconds": 0.22,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.43
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.09,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.5
+      "login_seconds": 0.23,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.43
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.1,
-      "loan_seconds": 0.44,
-      "total_seconds": 1.54
+      "login_seconds": 0.22,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.44
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.09,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.49
+      "login_seconds": 0.28,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.5
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.25,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.64
+      "login_seconds": 0.24,
+      "loan_seconds": 0.21,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.04,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.44
+      "login_seconds": 0.27,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.49
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.12,
-      "loan_seconds": 0.4,
-      "total_seconds": 1.52
+      "login_seconds": 0.23,
+      "loan_seconds": 0.22,
+      "total_seconds": 0.45
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 1.05,
-      "loan_seconds": 0.57,
-      "total_seconds": 1.62
+      "login_seconds": 0.4,
+      "loan_seconds": 0.27,
+      "total_seconds": 0.67
     }
   ]
 }

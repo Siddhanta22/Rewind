@@ -11,7 +11,7 @@ from playwright.sync_api import Page
 
 from src.locator_utils import build_selector
 from src.safety.config import SafetyConfig
-from src.safety.enforcement import check_action_allowed, check_url_allowed
+from src.safety.enforcement import NavigationGuard, check_action_allowed, check_url_allowed
 
 from .accessibility import snapshot_text
 
@@ -51,6 +51,16 @@ class BrowserTools:
         self.page = page
         self.secrets = secrets
         self.safety = safety
+        # Stays on for the whole recording: a click Claude chooses must not
+        # take the browser off the allowlist any more than a navigate can.
+        self.guard = NavigationGuard(page, safety).__enter__()
+
+    def _blocked(self) -> ToolResult | None:
+        if not self.guard.blocked:
+            return None
+        url = self.guard.blocked[0]
+        self.guard.blocked.clear()
+        return ToolResult(ok=False, observation=f"blocked: that action tried to leave the allowed site ({url})")
 
     def _resolve_value(self, raw: str) -> str:
         # Secret tokens arrive as "{username}"/"{password}"; the real value
@@ -73,7 +83,9 @@ class BrowserTools:
             check_action_allowed("navigate", self.safety)
             self.page.goto(url)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"navigate blocked or failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"navigate blocked or failed: {e}")
+        if blocked := self._blocked():  # an allowed URL that redirected off-site
+            return blocked
         return ToolResult(ok=True, observation=snapshot_text(self.page))
 
     def click(self, strategy: str, value: str, reasoning: str = "") -> ToolResult:
@@ -82,8 +94,10 @@ class BrowserTools:
         try:
             self.page.locator(selector).first.click(timeout=3000)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"click failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"click failed: {e}")
         _wait_for_settle(self.page)
+        if blocked := self._blocked():
+            return blocked
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
@@ -97,8 +111,10 @@ class BrowserTools:
         try:
             self.page.locator(selector).first.fill(resolved_text, timeout=3000)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"fill failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"fill failed: {e}")
         _wait_for_settle(self.page)
+        if blocked := self._blocked():
+            return blocked
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
@@ -111,8 +127,10 @@ class BrowserTools:
         try:
             self.page.locator(selector).first.select_option(option, timeout=3000)
         except Exception as e:
-            return ToolResult(ok=False, observation=f"select_option failed: {e}")
+            return self._blocked() or ToolResult(ok=False, observation=f"select_option failed: {e}")
         _wait_for_settle(self.page)
+        if blocked := self._blocked():
+            return blocked
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),

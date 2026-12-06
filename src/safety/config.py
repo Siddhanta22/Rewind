@@ -30,6 +30,11 @@ class SafetyConfig(BaseModel):
         default_factory=lambda: ["password", "passwd", "secret", "token", "api_key", "ssn"]
     )
 
+    def is_secret_name(self, name: str) -> bool:
+        """Whether a parameter or field with this name holds a secret."""
+        lname = name.lower()
+        return any(pattern in lname for pattern in self.secret_param_patterns)
+
 
 def load_safety_config(path: Path | None = None) -> SafetyConfig:
     if path is None or not path.exists():

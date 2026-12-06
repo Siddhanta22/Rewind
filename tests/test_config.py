@@ -47,3 +47,16 @@ def test_trailing_slash_in_the_setting_is_ignored(monkeypatch):
 
 def test_allowlist_follows_the_configured_host(local):
     assert SafetyConfig().allowed_domains == ["localhost"]
+
+
+def test_login_params_name_every_missing_variable(monkeypatch):
+    monkeypatch.setenv("PARABANK_USERNAME", "")
+    monkeypatch.delenv("PARABANK_PASSWORD", raising=False)
+    with pytest.raises(config.MissingCredentials, match="PARABANK_USERNAME and PARABANK_PASSWORD"):
+        config.login_params()
+
+
+def test_login_params_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("PARABANK_USERNAME", "ada")
+    monkeypatch.setenv("PARABANK_PASSWORD", "pw")
+    assert config.login_params() == {"username": "ada", "password": "pw"}

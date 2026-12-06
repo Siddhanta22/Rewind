@@ -1,12 +1,22 @@
 """Distills a successful discovery run's raw action log into the clean,
 typed, reusable Artifact that replay will execute forever after. Read the
 raw log exactly once, here, and never touches it again. Filtering is
-based on ok=True + dedup rather than Claude's self-reported step indices,
-which were found ambiguous on a real run.
+based on ok=True + dropping corrected typing rather than Claude's
+self-reported step indices, which were found ambiguous on a real run.
 """
 
+import re
+
 from src.config import canonicalize
-from src.schema import Artifact, Condition, Locator, OutcomeRule, ParamSpec, Step, TargetInfo
+from src.schema import (
+    Artifact,
+    Condition,
+    Locator,
+    OutcomeRule,
+    ParamSpec,
+    Step,
+    TargetInfo,
+)
 
 from .raw_log import RawActionLog, RawLogEntry
 from .task import DiscoveryTask
@@ -38,7 +48,8 @@ def compile_artifact(
     ]
 
     inputs = [
-        ParamSpec(name=i.name, type=i.param_type, description=i.description) for i in task.inputs
+        ParamSpec(name=i.name, type=i.param_type, description=i.description, minimum=i.minimum)
+        for i in task.inputs
     ]
 
     return Artifact(
@@ -55,11 +66,18 @@ def compile_artifact(
     )
 
 
+INPUT_TOOLS = ("fill", "select_option")
+MIN_SCRUB_LENGTH = 3
+
+
 def _successful_entries(raw_log: RawActionLog) -> list[RawLogEntry]:
-    """Only entries that actually succeeded, keeping just the last attempt
-    on the same element if it was acted on more than once (the "typed it
-    wrong, corrected it" pattern). Deliberately does not use Claude's
-    self-reported successful_step_indices."""
+    """Only entries that actually succeeded, in order. Typing into the same
+    field again before the next click or navigation is a correction ("typed
+    it wrong, fixed it"), so only the last of those is kept. Clicks and
+    navigations are kept: pressing the same "Next" button on two pages, or
+    visiting two pages, are two real steps. Only a click repeated straight
+    away on the same element is dropped as a retry. Deliberately does not
+    use Claude's self-reported successful_step_indices."""
     ok_entries = [e for e in raw_log.entries if e.ok and e.tool != "read_state"]
 
     def identity(e: RawLogEntry) -> tuple:
@@ -68,25 +86,31 @@ def _successful_entries(raw_log: RawActionLog) -> list[RawLogEntry]:
             return (meta.get("tag"), meta.get("id"), meta.get("name"))
         return (e.args.get("strategy"), e.args.get("value"))
 
-    last_by_identity: dict[tuple, RawLogEntry] = {}
-    order: list[tuple] = []
-    for e in ok_entries:
-        key = identity(e)
-        if key not in last_by_identity:
-            order.append(key)
-        last_by_identity[key] = e  # overwrite - last attempt wins
-    return [last_by_identity[key] for key in order]
+    kept: list[RawLogEntry] = []
+    filled_later: set[tuple] = set()  # fields typed into again before the next click/navigate
+    for e in reversed(ok_entries):
+        if e.tool == "click" and kept and kept[-1].tool == "click" and identity(kept[-1]) == identity(e):
+            continue  # the same button pressed again straight away is a retry, not a second step
+        if e.tool not in INPUT_TOOLS:
+            filled_later.clear()
+        elif identity(e) in filled_later:
+            continue  # superseded by a later correction on the same field
+        else:
+            filled_later.add(identity(e))
+        kept.append(e)
+    return kept[::-1]
 
 
 def _build_step(index: int, entry: RawLogEntry, task: DiscoveryTask) -> Step:
     locator = None
     value = None
 
+    reasoning = _scrub_examples(entry.reasoning, task)
     if entry.tool in ("click", "fill", "select_option"):
         primary = Locator(
             strategy=entry.args["strategy"],
             value=entry.args["value"],
-            reasoning=entry.reasoning or "(no reasoning captured)",
+            reasoning=reasoning or "(no reasoning captured)",
         )
         fallback = _synthesize_fallback(entry, primary)
         if fallback:
@@ -106,7 +130,7 @@ def _build_step(index: int, entry: RawLogEntry, task: DiscoveryTask) -> Step:
         action=entry.tool,
         locator=locator,
         value=value,
-        description=entry.reasoning or f"{entry.tool} action",
+        description=reasoning or f"{entry.tool} action",
     )
 
 
@@ -132,6 +156,18 @@ def _synthesize_fallback(entry: RawLogEntry, primary: Locator) -> Locator | None
                 reasoning="Synthesized from the live DOM name attribute captured at discovery time",
             )
     return None
+
+
+def _scrub_examples(text: str, task: DiscoveryTask) -> str:
+    """Claude's reasoning mentions the example values it was given ("select
+    account 12345"). That text becomes the step's description, which replay
+    reports on failure, so a call for another account would be told it
+    expected 12345. Swap each example value for its placeholder."""
+    for inp in task.inputs:
+        # Very short values ("1") also appear in unrelated text ("step 1")
+        if len(inp.value) >= MIN_SCRUB_LENGTH and not inp.secret:
+            text = re.sub(rf"(?<!\w){re.escape(inp.value)}(?!\w)", f"{{{inp.name}}}", text)
+    return text
 
 
 def _parameterize_value(value: str, task: DiscoveryTask) -> str:

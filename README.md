@@ -54,7 +54,7 @@ Here is one loan request followed all the way through:
 
 1. You tell an MCP connected agent: "request a loan of 200 with 20 down from account 12900."
 2. The agent already has the tool list, which the server built from the artifacts when the session started. It matches your sentence to `request_loan` and sends the tool name and the values. Matching is the agent's job. The server never sees your words.
-3. The server checks that the tool exists, that the values have the right types, and that the amount is under the approval limit.
+3. The server checks that the tool exists, that the values have the right types and are not negative, and that the amount is under the approval limit.
 4. It opens a headless browser and replays `login` with credentials from its own `.env`, then replays `request_loan`: type the amount, type the down payment, pick the account from the dropdown, click Apply Now.
 5. It waits for the "Loan Request Processed" page, reads the status and the new account number off it, and replies with JSON.
 6. The agent turns that reply into a sentence for you.
@@ -63,33 +63,33 @@ A denied loan comes back as a normal result with `status: Denied`, because the w
 
 ## Results
 
-Measured on `request_loan` with `python -m src.benchmark` on 2026-09-20, headless Chromium, `claude-sonnet-5`, against the public ParaBank site.
+Measured on `request_loan` with `python -m src.benchmark` on 2026-12-06, headless Chromium, `claude-sonnet-5`, against a local ParaBank in Docker.
 
 | | Discovery (LLM loop) | Replay (no LLM) |
 |---|---|---|
 | Runs | 3 | 20 |
 | Success rate | 100% | 100% |
-| Time for the loan step, median | 13.1 s (range 12.5 to 13.3) | 0.41 s (range 0.39 to 0.57) |
-| Time including login, median | n/a | 1.54 s (p95 1.87) |
+| Time for the loan step, median | 12.5 s (range 12.3 to 13.1) | 0.21 s (range 0.21 to 0.32) |
+| Time including login, median | n/a | 0.45 s (p95 0.63) |
 | LLM API calls per run | 6 | 0 |
-| Tokens per run, in and out | about 34,400 and 1,000 | 0 and 0 |
+| Tokens per run, in and out | about 34,100 and 1,100 | 0 and 0 |
 | Estimated cost per run | about $0.08 | $0 |
 
-Replay is roughly 32 times faster for the same step, and its timing barely moves from run to run. The zero is measured: the benchmark wraps the Anthropic client during replay and counts calls. Cost uses Claude Sonnet 5 list pricing of $2 per million input tokens and $10 per million output tokens.
+Replay is roughly 60 times faster for the same step, and its timing barely moves from run to run. The zero is measured: the benchmark wraps the Anthropic client during replay and counts calls. Cost uses Claude Sonnet 5 list pricing of $2 per million input tokens and $10 per million output tokens.
 
-The benchmark also caught a slowdown in my own code. Replay used to sleep for a fixed second after every step, which made the loan step take 3.7 s. Swapping that for a wait on the page state replay actually needs brought it down to 0.41 s.
+The benchmark also caught a slowdown in my own code. Replay used to sleep for a fixed second after every step, which made the loan step take 3.7 s. Swapping that for a wait on the page state replay actually needs brought it down to a fraction of a second.
 
-Take the numbers with some salt. Discovery was only run 3 times, everything went over the internet to a public demo app, and runs are spaced 8 seconds apart (`--delay`) because that site's Cloudflare rate limiter once banned me for going faster. Raw data is in [`benchmarks/results.json`](benchmarks/results.json).
+Take the numbers with some salt. Discovery was only run 3 times, and a local instance has no network latency, which flatters replay more than discovery (discovery's time is mostly waiting on the model). An earlier run against the public demo site, over the internet and with the older 3-step loan workflow, measured 0.41 s against 13.1 s, about 32 times. Raw data is in [`benchmarks/results.json`](benchmarks/results.json).
 
 ## Guardrails
 
 These rules are enforced in the code that performs each action, not in anything the model is asked to remember, so they hold whether Claude or a saved artifact is the one asking.
 
-**Where it can go.** An allowlist of domains, routes and action types. A step that tries to open another site is refused.
+**Where it can go.** An allowlist of domains, routes and action types. Any navigation that would leave the allowed site is refused, whether a step asked for it directly or a click on a link caused it.
 
-**What it can do without asking.** Risky steps need approval when a parameter is over its limit. The limits live in `approval_thresholds` in `src/safety/config.py`, and the default is a `loan_amount` of 5000. In the terminal, the run stops on the pre filled form and waits for you. Where nobody can be asked, which means the MCP server or `--no-escalation`, the request is refused instead of run. A value that can't be read as a number counts as over the limit.
+**What it can do without asking.** Risky steps need approval when a parameter is over its limit. The limits live in `approval_thresholds` in `src/safety/config.py`, and the default is a `loan_amount` of 5000. In the terminal, the run stops on the pre filled form and waits for you: type `approve` to submit, or anything else to cancel, which ends the run with status `approval_denied`. If the form was edited during the pause it is not submitted. Where nobody can be asked, which means the MCP server or `--no-escalation`, the request is refused instead of run. A value that can't be read as a number counts as over the limit, and amounts below zero are rejected before anything runs.
 
-**What it never writes down.** Passwords and other secrets are redacted from everything written to the run logs. This exists because I once found a real password in six log files.
+**What it never writes down.** Passwords and other secrets are redacted from everything written to the run logs, which go to the git-ignored `runs/` folder. This exists because I once found a real password in six log files.
 
 **Who holds the keys.** The login stays in the server's `.env`. The agent supplies only the workflow's own inputs and never sees a credential.
 

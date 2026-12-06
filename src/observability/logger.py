@@ -1,4 +1,5 @@
-"""Writes everything under /evidence/. Every log_event() call runs its
+"""Writes run logs under runs/ (git-ignored: logs and screenshots can hold
+account data) unless a caller picks another root. Every log_event() call runs its
 fields through redact_dict first - the single choke point for redaction,
 so nothing bypasses it regardless of caller. See the Guardrails section of the README.
 """
@@ -14,13 +15,23 @@ from src.safety.config import SafetyConfig
 from src.safety.redact import redact_dict, redact_text_recursive
 
 
+RUNS_ROOT = Path(__file__).resolve().parents[2] / "runs"
+
+
+def new_run_id(kind: str, capability: str) -> str:
+    """e.g. replay_request_loan_20261206T101500123456. Microseconds, so two
+    runs started in the same second still get their own folder."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    return f"{kind}_{capability}_{stamp}"
+
+
 class EvidenceLogger:
     def __init__(
         self,
         run_id: str,
         run_type: Literal["discovery", "replay"],
         safety: SafetyConfig,
-        evidence_root: Path = Path("evidence"),
+        evidence_root: Path = RUNS_ROOT,
     ):
         self.run_id = run_id
         self.run_type = run_type
