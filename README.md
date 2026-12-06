@@ -139,7 +139,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 playwright install chromium
-cp .env.example .env
 ```
 
 Start ParaBank locally. The public demo wipes its database every so often, which deletes any account you register and makes runs flaky. The official image gives you a stable copy with a seeded user:
@@ -148,7 +147,7 @@ Start ParaBank locally. The public demo wipes its database every so often, which
 docker run -d --name parabank --platform linux/amd64 -p 8080:8080 parasoft/parabank
 ```
 
-The first request builds the demo data, which can take a few minutes, especially on Apple Silicon where the image runs under emulation. Then fill in `.env`:
+The first request builds the demo data, which can take a few minutes, especially on Apple Silicon where the image runs under emulation. Then create a `.env` file in the repo root (it's git-ignored):
 
 ```
 ANTHROPIC_API_KEY=            # only for recording and the benchmark's discovery runs
