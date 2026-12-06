@@ -12,6 +12,7 @@ from mcp import Client
 from src import mcp_server
 from src.replay import engine
 from src.replay.result import FailureDetail, ReplayResult, ReplayStatus
+from src.schema import ParamSpec
 
 
 def call(tool: str, arguments: dict):
@@ -173,3 +174,8 @@ def test_a_failure_after_login_names_the_capability_that_failed(monkeypatch, tmp
     _, payload = call("get_account_overview", {})
     assert payload["status"] == "hard_failure"
     assert payload["failed_at"]["capability"] == "get_account_overview"
+
+
+def test_every_param_type_has_an_input_schema():
+    for kind in get_args(ParamSpec.model_fields["type"].annotation):
+        assert mcp_server._input_schema(ParamSpec(name="x", type=kind))["type"] == kind

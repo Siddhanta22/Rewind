@@ -35,7 +35,6 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS_ROOT = ROOT / "runs"
 SESSION_CAPABILITY = "login"
 SAFETY = SafetyConfig()
-JSON_TYPES = {"string": "string", "number": "number", "boolean": "boolean"}
 
 # Every status a tool call can return: (what the agent should do, is it an error).
 # Replay's own statuses plus the ones this server adds. A test checks that
@@ -69,7 +68,8 @@ def load_artifacts() -> dict[str, Artifact]:
 
 
 def _input_schema(param: ParamSpec) -> dict[str, Any]:
-    schema: dict[str, Any] = {"type": JSON_TYPES[param.type], "description": param.description}
+    # ParamSpec's types are JSON Schema type names already
+    schema: dict[str, Any] = {"type": param.type, "description": param.description}
     if param.minimum is not None:
         schema["minimum"] = param.minimum
     return schema
