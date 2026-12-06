@@ -12,7 +12,6 @@ names the failing step, while full details go to local run logs under runs/.
 
 import asyncio
 import json
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +21,9 @@ from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
 from playwright.sync_api import sync_playwright
 
+from src.artifacts import load_all_artifacts
 from src.config import MissingCredentials, login_params
-from src.observability.logger import EvidenceLogger
+from src.observability.logger import EvidenceLogger, new_run_id
 from src.replay.engine import ChainError, run_chain
 from src.replay.result import ReplayResult
 from src.replay.validation import validate_params
@@ -59,12 +59,6 @@ INSTRUCTIONS = (
     + "; ".join(f"{status} ({what})" for status, (what, _) in STATUSES.items())
     + ". A denied loan is a normal success result, not a failure."
 )
-
-
-def load_artifacts() -> dict[str, Artifact]:
-    paths = sorted((ROOT / "artifacts").glob("*.json"))
-    artifacts = [Artifact.model_validate_json(p.read_text()) for p in paths]
-    return {a.capability_id: a for a in artifacts}
 
 
 def _input_schema(param: ParamSpec) -> dict[str, Any]:
@@ -127,8 +121,7 @@ def run_capability(
     if login is None:
         return {"status": "server_error", "detail": "No login artifact is installed."}
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    run_id = f"mcp_{artifact.capability_id}_{stamp}"
+    run_id = new_run_id("mcp", artifact.capability_id)
     evidence = EvidenceLogger(run_id, "replay", SAFETY, evidence_root=RUNS_ROOT)
     calls = [
         (login, creds),
@@ -177,7 +170,7 @@ async def _handle_call(
 
 
 def build_server(artifacts: dict[str, Artifact] | None = None) -> Server:
-    artifacts = load_artifacts() if artifacts is None else artifacts
+    artifacts = load_all_artifacts() if artifacts is None else artifacts
     lock = asyncio.Lock()
 
     async def on_list_tools(

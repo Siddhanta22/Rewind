@@ -18,6 +18,13 @@ from src.safety.redact import redact_dict, redact_text_recursive
 RUNS_ROOT = Path(__file__).resolve().parents[2] / "runs"
 
 
+def new_run_id(kind: str, capability: str) -> str:
+    """e.g. replay_request_loan_20261206T101500123456. Microseconds, so two
+    runs started in the same second still get their own folder."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    return f"{kind}_{capability}_{stamp}"
+
+
 class EvidenceLogger:
     def __init__(
         self,

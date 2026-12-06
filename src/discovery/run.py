@@ -9,15 +9,14 @@ Usage:
 """
 
 import argparse
-from datetime import datetime, timezone
-from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+from src.artifacts import artifact_path
 from src.config import login_params
-from src.observability.logger import EvidenceLogger
+from src.observability.logger import EvidenceLogger, new_run_id
 from src.page_utils import login_by_hand
 from src.safety.config import SafetyConfig
 
@@ -38,7 +37,7 @@ def main() -> None:
     task = TASKS[args.capability]
     safety = SafetyConfig()
     raw_log = RawActionLog()
-    run_id = f"discovery_{args.capability}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}"
+    run_id = new_run_id("discovery", args.capability)
     evidence = EvidenceLogger(run_id=run_id, run_type="discovery", safety=safety)
     client = anthropic.Anthropic()
 
@@ -71,7 +70,7 @@ def main() -> None:
 
         if result.status == "success":
             artifact = compile_artifact(raw_log, task, result.finish_payload, run_id=run_id)
-            out_path = Path(__file__).resolve().parents[2] / "artifacts" / f"{args.capability}.json"
+            out_path = artifact_path(args.capability)
             with open(out_path, "w") as f:
                 f.write(artifact.model_dump_json(indent=2))
             print(f"artifact saved: {out_path}")

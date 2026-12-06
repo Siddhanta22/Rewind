@@ -26,6 +26,7 @@ from anthropic.resources.messages import Messages
 from dotenv import load_dotenv
 from playwright.sync_api import Browser, sync_playwright
 
+from src.artifacts import load_artifact
 from src.config import base_url, login_params
 from src.discovery.claude_loop import MODEL, run_tool_loop
 from src.discovery.raw_log import RawActionLog
@@ -34,7 +35,6 @@ from src.observability.logger import EvidenceLogger
 from src.page_utils import login_by_hand
 from src.replay.engine import replay
 from src.safety.config import SafetyConfig
-from src.schema import Artifact
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -120,8 +120,8 @@ def bench_discovery(browser: Browser, runs: int, loan_amount: str, down_payment:
 
 def bench_replay(browser: Browser, runs: int, params: dict, tmp: Path,
                  safety: SafetyConfig, delay: float) -> tuple[list[dict], int]:
-    login = Artifact.model_validate_json((ROOT / "artifacts/login.json").read_text())
-    loan = Artifact.model_validate_json((ROOT / "artifacts/request_loan.json").read_text())
+    login = load_artifact("login")
+    loan = load_artifact("request_loan")
     creds = login_params()
 
     rows = []

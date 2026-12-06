@@ -9,26 +9,18 @@ Usage:
 """
 
 import argparse
-from datetime import datetime, timezone
-from pathlib import Path
 
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+from src.artifacts import ARTIFACTS_DIR, load_artifact
 from src.config import MissingCredentials, login_params
-from src.observability.logger import EvidenceLogger
+from src.observability.logger import EvidenceLogger, new_run_id
 from src.safety.config import SafetyConfig
 from src.safety.enforcement import artifact_needs_approval
-from src.schema import Artifact
 
 from .engine import run_chain
 from .validation import validate_params
-
-ARTIFACTS = Path(__file__).resolve().parents[2] / "artifacts"
-
-
-def _load(capability: str) -> Artifact:
-    return Artifact.model_validate_json((ARTIFACTS / f"{capability}.json").read_text())
 
 
 def _parse_params(raw: list[str]) -> dict[str, str]:
@@ -49,15 +41,15 @@ def main() -> None:
     args = parser.parse_args()
     params = _parse_params(args.param)
 
-    available = sorted(p.stem for p in ARTIFACTS.glob("*.json"))
+    available = sorted(p.stem for p in ARTIFACTS_DIR.glob("*.json"))
     if args.capability not in available:
         parser.error(f"no recorded capability named {args.capability!r}. Available: {available}")
 
-    login_artifact = _load("login")
+    login_artifact = load_artifact("login")
     target_artifact = None
     safety = SafetyConfig()
     if args.capability != "login":
-        target_artifact = _load(args.capability)
+        target_artifact = load_artifact(args.capability)
         # Before the run log or the browser exist: a bad call should cost nothing
         if problem := validate_params(target_artifact, params):
             parser.error(f"{problem} Declared inputs: {[p.name for p in target_artifact.inputs]}")
@@ -73,7 +65,7 @@ def main() -> None:
     except MissingCredentials as e:
         parser.error(str(e))
 
-    run_id = f"replay_{args.capability}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}"
+    run_id = new_run_id("replay", args.capability)
     evidence = EvidenceLogger(run_id=run_id, run_type="replay", safety=safety)
 
     if target_artifact is None:
