@@ -17,11 +17,7 @@ CONTENT_SELECTORS = ["#loginPanel", "#rightPanel"]
 
 
 def snapshot_text(page: Page) -> str:
-    try:
-        tree = _aria_tree_text(page)
-    except Exception:
-        # Fallback for older Playwright versions without aria_snapshot().
-        tree = _render_legacy_tree(page.accessibility.snapshot())
+    tree = _aria_tree_text(page)
 
     elements = _form_elements_summary(page)
     return f"{tree}\n\n{elements}" if elements else tree
@@ -69,16 +65,3 @@ def _form_elements_summary(page: Page) -> str:
         lines.append("  - " + ", ".join(parts))
     return "\n".join(lines)
 
-
-def _render_legacy_tree(node: dict | None, depth: int = 0) -> str:
-    if node is None:
-        return ""
-    role = node.get("role", "")
-    name = node.get("name", "")
-    line = "  " * depth + role
-    if name:
-        line += f' "{name}"'
-    lines = [line]
-    for child in node.get("children", []) or []:
-        lines.append(_render_legacy_tree(child, depth + 1))
-    return "\n".join(lines)

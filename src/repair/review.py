@@ -10,13 +10,13 @@ as they are.
 
 import argparse
 import sys
-from pathlib import Path
 
+from src.artifacts import ARTIFACTS_DIR
 from src.schema import Artifact, Locator
 
 from .versioning import candidate_path
 
-ARTIFACTS = Path(__file__).resolve().parents[2] / "artifacts"
+ARTIFACTS = ARTIFACTS_DIR  # a module name, so tests can point review at a scratch folder
 
 
 def _show(loc: Locator | None) -> str:

@@ -14,7 +14,6 @@ from playwright.sync_api import Page
 from src.safety.config import SafetyConfig
 from src.safety.redact import redact_dict, redact_text_recursive
 
-
 RUNS_ROOT = Path(__file__).resolve().parents[2] / "runs"
 
 

@@ -27,6 +27,7 @@ from dotenv import load_dotenv
 from playwright.sync_api import Browser, sync_playwright
 from pydantic import BaseModel
 
+from src.artifacts import load_artifact
 from src.observability.logger import EvidenceLogger
 from src.replay.engine import Repairer, replay
 from src.safety.config import SafetyConfig
@@ -227,7 +228,7 @@ def main() -> None:
     parser.add_argument("--out", default=str(ROOT / "benchmarks" / "robustness.json"))
     args = parser.parse_args()
 
-    artifact = Artifact.model_validate_json((ROOT / "artifacts" / "request_loan.json").read_text())
+    artifact = load_artifact("request_loan")
     repairer = None
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)

@@ -5,9 +5,6 @@ engine) - not inside Claude's reasoning - so it holds regardless of whether
 an LLM or a fixed artifact requested the action.
 """
 
-import json
-from pathlib import Path
-
 from pydantic import BaseModel, Field
 
 from src.config import base_hostname
@@ -35,8 +32,3 @@ class SafetyConfig(BaseModel):
         lname = name.lower()
         return any(pattern in lname for pattern in self.secret_param_patterns)
 
-
-def load_safety_config(path: Path | None = None) -> SafetyConfig:
-    if path is None or not path.exists():
-        return SafetyConfig()
-    return SafetyConfig.model_validate(json.loads(path.read_text()))

@@ -23,7 +23,7 @@ from playwright.sync_api import sync_playwright
 
 from src.artifacts import load_all_artifacts
 from src.config import MissingCredentials, login_params
-from src.observability.logger import EvidenceLogger, new_run_id
+from src.observability.logger import RUNS_ROOT, EvidenceLogger, new_run_id
 from src.replay.engine import ChainError, run_chain
 from src.replay.result import ReplayResult
 from src.replay.validation import validate_params
@@ -32,7 +32,6 @@ from src.safety.enforcement import artifact_needs_approval
 from src.schema import Artifact, ParamSpec
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNS_ROOT = ROOT / "runs"
 SESSION_CAPABILITY = "login"
 SAFETY = SafetyConfig()
 
