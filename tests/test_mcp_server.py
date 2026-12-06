@@ -107,3 +107,22 @@ def test_failure_payload_names_the_step_but_leaks_no_page_text():
         "expected": "text_present: Loan Request Processed",
     }
     assert "12345" not in json.dumps(payload)
+
+
+def test_amount_schemas_advertise_a_minimum_of_zero():
+    async def go():
+        async with Client(mcp_server.build_server()) as client:
+            return await client.list_tools()
+
+    props = {t.name: t for t in asyncio.run(go()).tools}["request_loan"].input_schema["properties"]
+    assert props["loan_amount"]["minimum"] == 0
+    assert props["down_payment"]["minimum"] == 0
+    assert "minimum" not in props["from_account_id"]
+
+
+def test_negative_loan_is_rejected_before_any_browser_run(browser_runs):
+    _, payload = call(
+        "request_loan", {"loan_amount": -100000, "down_payment": -10, "from_account_id": "1"}
+    )
+    assert payload["status"] == "invalid_request"
+    assert browser_runs == []

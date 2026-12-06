@@ -38,7 +38,8 @@ def compile_artifact(
     ]
 
     inputs = [
-        ParamSpec(name=i.name, type=i.param_type, description=i.description) for i in task.inputs
+        ParamSpec(name=i.name, type=i.param_type, description=i.description, minimum=i.minimum)
+        for i in task.inputs
     ]
 
     return Artifact(

@@ -15,6 +15,7 @@ class DiscoveryInput(BaseModel):
     value: str = ""  # ignored if secret=True; real value comes from env instead
     param_type: Literal["string", "number", "boolean"]
     secret: bool = False
+    minimum: float | None = None
     description: str = ""
 
 

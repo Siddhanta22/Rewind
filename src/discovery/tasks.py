@@ -48,9 +48,9 @@ TASKS: dict[str, DiscoveryTask] = {
             "default account. Report whether it was approved or denied."
         ),
         inputs=[
-            DiscoveryInput(name="loan_amount", value="1000", param_type="number",
+            DiscoveryInput(name="loan_amount", value="1000", param_type="number", minimum=0,
                             description="Requested loan amount, USD"),
-            DiscoveryInput(name="down_payment", value="500", param_type="number",
+            DiscoveryInput(name="down_payment", value="500", param_type="number", minimum=0,
                             description="Down payment amount, USD"),
             DiscoveryInput(name="from_account_id", value=os.environ.get("PARABANK_ACCOUNT_ID", ""), param_type="string",
                             description="Account number the down payment is taken from. "

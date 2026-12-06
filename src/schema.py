@@ -68,6 +68,7 @@ class ParamSpec(BaseModel):
     type: Literal["string", "number", "boolean", "array"]
     required: bool = True
     description: str = ""
+    minimum: float | None = None  # number inputs only: smallest value a call may pass
     extract: Extract | None = None  # outputs only; None falls back to the extractor registry
 
 

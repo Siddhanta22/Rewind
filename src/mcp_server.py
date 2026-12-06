@@ -29,7 +29,7 @@ from src.replay.result import ReplayResult
 from src.replay.validation import validate_params
 from src.safety.config import SafetyConfig
 from src.safety.enforcement import artifact_needs_approval
-from src.schema import Artifact
+from src.schema import Artifact, ParamSpec
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSION_CAPABILITY = "login"
@@ -51,15 +51,19 @@ def load_artifacts() -> dict[str, Artifact]:
     return {a.capability_id: a for a in artifacts}
 
 
+def _input_schema(param: ParamSpec) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": JSON_TYPES[param.type], "description": param.description}
+    if param.minimum is not None:
+        schema["minimum"] = param.minimum
+    return schema
+
+
 def build_tools(artifacts: dict[str, Artifact]) -> list[types.Tool]:
     tools = []
     for capability_id, artifact in artifacts.items():
         if capability_id == SESSION_CAPABILITY:
             continue
-        properties = {
-            p.name: {"type": JSON_TYPES[p.type], "description": p.description}
-            for p in artifact.inputs
-        }
+        properties = {p.name: _input_schema(p) for p in artifact.inputs}
         returns = ", ".join(f"{o.name} ({o.description})" for o in artifact.outputs)
         tools.append(
             types.Tool(

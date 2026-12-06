@@ -39,6 +39,9 @@ def validate_params(artifact: Artifact, params: dict[str, Any]) -> str | None:
         kind = declared[name].type
         if kind == "number" and not _is_number(value):
             return f"Parameter '{name}' must be a number."
+        minimum = declared[name].minimum
+        if kind == "number" and minimum is not None and float(value) < minimum:
+            return f"Parameter '{name}' must be at least {minimum:g}."
         if kind == "boolean" and not _is_boolean(value):
             return f"Parameter '{name}' must be true or false."
     return None

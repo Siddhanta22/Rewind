@@ -12,14 +12,16 @@
       "type": "number",
       "required": true,
       "description": "Requested loan amount, USD",
-      "extract": null
+      "extract": null,
+      "minimum": 0
     },
     {
       "name": "down_payment",
       "type": "number",
       "required": true,
       "description": "Down payment amount, USD",
-      "extract": null
+      "extract": null,
+      "minimum": 0
     },
     {
       "name": "from_account_id",
