@@ -126,3 +126,24 @@ def test_negative_loan_is_rejected_before_any_browser_run(browser_runs):
     )
     assert payload["status"] == "invalid_request"
     assert browser_runs == []
+
+
+def test_an_unexpected_error_comes_back_as_a_server_error_without_its_text(monkeypatch, tmp_path):
+    """The real run_capability, with replay failing the way a down site or a
+    timed-out navigation would. The agent gets a status, not a protocol error."""
+
+    def site_down(*args, **kwargs):
+        raise RuntimeError("net::ERR_CONNECTION_REFUSED at http://localhost:8080/parabank/secret.htm")
+
+    monkeypatch.setenv("PARABANK_USERNAME", "u")
+    monkeypatch.setenv("PARABANK_PASSWORD", "p")
+    monkeypatch.setattr(mcp_server, "RUNS_ROOT", tmp_path)
+    monkeypatch.setattr(mcp_server, "replay", site_down)
+
+    result, payload = call("get_account_overview", {})
+    assert payload["status"] == "server_error"
+    assert payload["failed_at"] == {"capability": "login"}
+    assert result.is_error
+    assert "secret.htm" not in json.dumps(payload)
+    log = next(tmp_path.rglob("log.jsonl")).read_text()
+    assert "ERR_CONNECTION_REFUSED" in log  # the details stay in the local run log

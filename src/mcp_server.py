@@ -32,6 +32,7 @@ from src.safety.enforcement import artifact_needs_approval
 from src.schema import Artifact, ParamSpec
 
 ROOT = Path(__file__).resolve().parents[1]
+RUNS_ROOT = ROOT / "runs"
 SESSION_CAPABILITY = "login"
 SAFETY = SafetyConfig()
 JSON_TYPES = {"string": "string", "number": "number", "boolean": "boolean"}
@@ -110,24 +111,35 @@ def run_capability(
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     run_id = f"mcp_{artifact.capability_id}_{stamp}"
-    evidence = EvidenceLogger(run_id, "replay", SAFETY, evidence_root=ROOT / "runs")
+    evidence = EvidenceLogger(run_id, "replay", SAFETY, evidence_root=RUNS_ROOT)
     calls = [
         (login, {"username": username, "password": password}),
         (artifact, {name: str(value) for name, value in arguments.items()}),
     ]
 
     result, stage = None, SESSION_CAPABILITY
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            page = browser.new_context().new_page()
-            for step_artifact, params in calls:
-                stage = step_artifact.capability_id
-                result = replay(page, step_artifact, params, safety=SAFETY, evidence=evidence)
-                if result.status != "success":
-                    break
-        finally:
-            browser.close()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_context().new_page()
+                for step_artifact, params in calls:
+                    stage = step_artifact.capability_id
+                    result = replay(page, step_artifact, params, safety=SAFETY, evidence=evidence)
+                    if result.status != "success":
+                        break
+            finally:
+                browser.close()
+    except Exception as e:  # noqa: BLE001 - anything at all must still come back as a status
+        # The exception text can carry URLs or page details, so it stays in the
+        # local run log; the agent learns only where the run stopped.
+        evidence.log_event("server_error", capability_id=stage, error=f"{type(e).__name__}: {e}")
+        return {
+            "status": "server_error",
+            "run_id": run_id,
+            "failed_at": {"capability": stage},
+            "detail": "The run stopped unexpectedly. Details are in the local run log for this run_id.",
+        }
     return _payload(result, stage, run_id)
 
 
