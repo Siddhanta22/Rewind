@@ -1,0 +1,249 @@
+{
+  "generated_at": "2026-12-06T22:25:33+00:00",
+  "artifact": "request_loan v1",
+  "params": {
+    "loan_amount": "1000",
+    "down_payment": "100",
+    "from_account_id": "13344"
+  },
+  "replay": {
+    "summary": {
+      "cases": 12,
+      "survived": 5,
+      "silently_wrong": 0,
+      "repaired_steps": 0
+    },
+    "cases": [
+      {
+        "mutation": "none",
+        "description": "The page as recorded",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.13
+      },
+      {
+        "mutation": "rename_amount_id",
+        "description": "The amount box's id changes",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 1,
+        "repaired_steps": 0,
+        "seconds": 3.05
+      },
+      {
+        "mutation": "rename_all_ids",
+        "description": "Every field's id changes in a redesign",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 1,
+        "repaired_steps": 0,
+        "seconds": 3.05
+      },
+      {
+        "mutation": "ids_replaced_by_names",
+        "description": "Fields lose their ids and keep only name attributes",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 1,
+        "repaired_steps": 0,
+        "seconds": 3.05
+      },
+      {
+        "mutation": "relabel_submit",
+        "description": "The submit button's label changes",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 4,
+        "repaired_steps": 0,
+        "seconds": 3.09
+      },
+      {
+        "mutation": "submit_as_button_element",
+        "description": "The submit input becomes a <button> with the same label",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.07
+      },
+      {
+        "mutation": "wrapped_in_divs",
+        "description": "The form gets wrapped in new layout markup",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.06
+      },
+      {
+        "mutation": "reordered_fields",
+        "description": "Down payment moves above the amount",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.07
+      },
+      {
+        "mutation": "extra_field",
+        "description": "A new optional field appears above the amount",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.08
+      },
+      {
+        "mutation": "promo_button_with_same_label",
+        "description": "A promo with its own 'Apply Now' button appears before the form",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 5.12
+      },
+      {
+        "mutation": "rename_and_relabel",
+        "description": "The amount id and the submit label both change",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 1,
+        "repaired_steps": 0,
+        "seconds": 3.05
+      },
+      {
+        "mutation": "result_heading_changed",
+        "description": "The confirmation page's heading is reworded",
+        "status": "hard_failure",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 5.19
+      }
+    ]
+  },
+  "self_repair": {
+    "model": "claude-sonnet-5",
+    "summary": {
+      "cases": 12,
+      "survived": 10,
+      "silently_wrong": 0,
+      "repaired_steps": 10
+    },
+    "api_calls": 10,
+    "input_tokens": 13300,
+    "output_tokens": 1783,
+    "cases": [
+      {
+        "mutation": "none",
+        "description": "The page as recorded",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.33
+      },
+      {
+        "mutation": "rename_amount_id",
+        "description": "The amount box's id changes",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 1,
+        "seconds": 6.26
+      },
+      {
+        "mutation": "rename_all_ids",
+        "description": "Every field's id changes in a redesign",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 3,
+        "seconds": 18.73
+      },
+      {
+        "mutation": "ids_replaced_by_names",
+        "description": "Fields lose their ids and keep only name attributes",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 3,
+        "seconds": 20.3
+      },
+      {
+        "mutation": "relabel_submit",
+        "description": "The submit button's label changes",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 1,
+        "seconds": 5.8
+      },
+      {
+        "mutation": "submit_as_button_element",
+        "description": "The submit input becomes a <button> with the same label",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.07
+      },
+      {
+        "mutation": "wrapped_in_divs",
+        "description": "The form gets wrapped in new layout markup",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.07
+      },
+      {
+        "mutation": "reordered_fields",
+        "description": "Down payment moves above the amount",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.08
+      },
+      {
+        "mutation": "extra_field",
+        "description": "A new optional field appears above the amount",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 0.07
+      },
+      {
+        "mutation": "promo_button_with_same_label",
+        "description": "A promo with its own 'Apply Now' button appears before the form",
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 5.12
+      },
+      {
+        "mutation": "rename_and_relabel",
+        "description": "The amount id and the submit label both change",
+        "status": "success",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 2,
+        "seconds": 11.56
+      },
+      {
+        "mutation": "result_heading_changed",
+        "description": "The confirmation page's heading is reworded",
+        "status": "hard_failure",
+        "correct": true,
+        "failed_step": null,
+        "repaired_steps": 0,
+        "seconds": 5.1
+      }
+    ]
+  }
+}

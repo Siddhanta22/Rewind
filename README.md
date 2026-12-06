@@ -30,6 +30,7 @@ Agents can only replay. They can't trigger a recording, which keeps costs predic
 | Playwright | Drives a real Chromium browser. It is Claude's eyes, because it turns each page into an accessibility tree (a short list of roles and names that works even on old markup with no test ids), and its hands, because it does the clicking, typing and dropdown picking. Replay uses it too, with nobody steering. |
 | Pydantic | Defines the artifact as a typed, versioned schema, so a recording is data you can validate, diff and review, not a chat transcript. |
 | Replay engine | Plain Python. It swaps placeholders for real values, finds each element using the locator saved at recording time (with a fallback), waits for the expected end state, reads the outputs and labels the result as success, known outcome or hard failure. |
+| Self repair | Optional, terminal only. When a step's element can't be found, one Claude call proposes a new locator for that step alone. The fix is saved as the next version of the artifact and only used for good once a person approves it. |
 | MCP server | Turns each artifact into a tool an agent can call. It validates the arguments, applies the safety rules, runs the replay and sends back a small JSON reply. |
 | Docker | Runs ParaBank locally, so tests don't depend on a public demo that wipes its own data. |
 
@@ -80,6 +81,38 @@ Replay is roughly 60 times faster for the same step, and its timing barely moves
 The benchmark also caught a slowdown in my own code. Replay used to sleep for a fixed second after every step, which made the loan step take 3.7 s. Swapping that for a wait on the page state replay actually needs brought it down to a fraction of a second.
 
 Take the numbers with some salt. Discovery was only run 3 times, and a local instance has no network latency, which flatters replay more than discovery (discovery's time is mostly waiting on the model). An earlier run against the public demo site, over the internet and with the older 3-step loan workflow, measured 0.41 s against 13.1 s, about 32 times. Raw data is in [`benchmarks/results.json`](benchmarks/results.json).
+
+## Robustness: what happens when the page changes
+
+A recording is only useful while the page still looks like it did. To measure how much change `request_loan` can take, `python -m src.robustness` replays the real artifact against a copy of ParaBank's loan form, once as recorded and once for each of 11 changes a real app might ship. The live ParaBank can't be edited, which is why the form is a local copy. A case only counts if the form actually received the right values, not just if the page said "processed", so a run that typed the amount into the wrong box would show up as silently wrong.
+
+| Change to the page | Replay as recorded | With self repair |
+|---|---|---|
+| None | ok | ok |
+| The amount box's id changes | fails at step 1 | ok, 1 step repaired |
+| Every field's id changes | fails at step 1 | ok, 3 repaired |
+| Fields lose their ids, keep name attributes | fails at step 1 | ok, 3 repaired |
+| The submit button's label changes | fails at step 4 | ok, 1 repaired |
+| The submit input becomes a `<button>` | ok | ok |
+| The form is wrapped in new layout markup | ok | ok |
+| Down payment moves above the amount | ok | ok |
+| A new optional field appears | ok | ok |
+| The amount id and submit label both change | fails at step 1 | ok, 2 repaired |
+| A promo with its own "Apply Now" button appears first | fails | fails |
+| The confirmation heading is reworded | fails | fails |
+| **Survived** | **5 of 12** | **10 of 12**, none silently wrong |
+
+Measured 2026-12-06 with `claude-sonnet-5`. The 10 repairs took one API call each, about 1,300 input and 180 output tokens, so roughly $0.004 per repaired step against about $0.08 to record the workflow again. A repaired case takes about 6 s, half of it the 3 s replay waits before deciding an element is gone. Raw data is in [`benchmarks/robustness.json`](benchmarks/robustness.json).
+
+The two failures are outside what repair is for. Repair only runs when an element can't be found. In the promo case the saved locator does find an "Apply Now" button, just the wrong one, so replay clicks the promo and then fails because the result never appears. In the heading case every step works and only the final check fails. Both fail loudly rather than reporting a false success.
+
+How a repair is kept safe:
+
+- It only runs when a step's element is missing, never for a refused navigation, a wrong dropdown value or a failed final check.
+- The proposed locator must match exactly one visible element, of a kind that fits the action (a text box for typing, a dropdown for picking, a button or link for clicking), that no other step already uses. Otherwise the step fails as it would have without repair.
+- The submit a person approved is never repaired, because that would be a click nobody approved.
+- A repair is recorded only once the repaired step has worked, and not at all if a person had to finish the run by hand.
+- The artifact on disk doesn't change. The fix is saved as the next version in `artifacts/candidates/`, which the MCP server doesn't read, and `python -m src.repair.review` shows each changed step (old locator, new locator, Claude's reasoning) and asks. Approving keeps the old locator as the new one's fallback.
 
 ## Guardrails
 
@@ -141,7 +174,15 @@ call 0 (login): status=success outputs={} outcome_id=None
 call 1 (request_loan): status=success outputs={'status': 'Approved', 'new_account_number': '14121'} outcome_id=None
 ```
 
-A missing or malformed `--param` is rejected before any browser opens. The window is visible by default so you can step in during a handoff. Add `--headless` to hide it, or `--no-escalation` to never pause for a person, which also means anything needing approval is refused.
+A missing or malformed `--param` is rejected before any browser opens.
+
+Add `--repair` (needs the API key) to let Claude fix a step whose element has moved. A repaired run prints which steps it fixed and saves the next version for review:
+
+```bash
+python -m src.repair.review --capability request_loan
+```
+
+It shows each changed step and waits: type `approve` to use the new version from then on, or anything else to keep the current one. The window is visible by default so you can step in during a handoff. Add `--headless` to hide it, or `--no-escalation` to never pause for a person, which also means anything needing approval is refused.
 
 **Record a new workflow (needs the API key, costs a few cents):** add a task to `src/discovery/tasks.py` with the goal, example inputs and, for outputs, where on the page to read them, then run:
 
@@ -159,10 +200,11 @@ claude mcp add rewind -- .venv/bin/python -m src.mcp_server
 
 Then start a new session in that folder. The tool list loads when the session starts, so restart it after recording something new. Any other MCP client can run `python -m src.mcp_server` from the repo root over stdio. If Claude Code has the repo open it may run the terminal commands itself instead of using the tools, so ask it to "use the rewind tool", or open a session in an empty folder to see the MCP path on its own. A call that fails comes back with the failing step and what was expected, while the page text stays in local logs under `runs/` because it can contain customer data.
 
-**Benchmark and tests:**
+**Benchmarks and tests:**
 
 ```bash
 python -m src.benchmark --discoveries 3 --replays 20
+python -m src.robustness --repair      # leave out --repair to run with no API key
 python -m pytest tests/ -q
 ```
 
@@ -176,11 +218,13 @@ src/
   discovery/           Claude loop, browser tools, task definitions, compile step
   replay/              locators, checkpoint, output extraction, validation, engine
   safety/              allowlist, approval rules, redaction
+  repair/              self repair: the Claude repairer, versioning, the review command
   escalation/          human handoff
   observability/       run logs and screenshots
   config.py            which ParaBank instance to drive
   mcp_server.py        the MCP server
   benchmark.py         discovery against replay
+  robustness.py        replay, with and without repair, against a changed page
 artifacts/             recorded workflows, as JSON
 benchmarks/            benchmark results
 tests/                 unit tests
@@ -193,7 +237,9 @@ tests/                 unit tests
 - The MCP server has no authentication and logs in as one shared user. That is fine for a local server on your own machine. A real deployment would need callers to identify themselves, a secrets manager instead of a `.env` file, and per user credentials only with consent.
 - Through MCP there is no live approval. A risky request is refused, and nobody can approve it on the spot.
 - Where an output sits on the page is written by hand as an `extract` rule (a regex or a table). Claude doesn't discover it, and `request_loan` still reads its outputs through a small code registry.
-- Replay can't adapt. If the page changes, the locator stops matching and the run fails with the step named. The fix today is to record the workflow again.
+- Self repair only works in the terminal. Through MCP a changed page is still a hard failure naming the step, and an operator has to run the workflow with `--repair` and approve the fix.
+- Repair fixes a missing element, not a wrong one. If a change makes a saved locator match a different element, like a second button with the same label, replay acts on it. In the benchmark that ended in a failed final check, but a different page could do something unwanted first.
+- The robustness benchmark uses a copy of the loan form with changes I chose. It shows the kinds of change repair handles, not how often real apps make them.
 - `get_account_overview` returns every account, which is a large reply for a customer with many. There is no paging.
 - Secrets are redacted by guessing from field names like `password`. The schema has no per field flag yet.
 
@@ -203,7 +249,8 @@ tests/                 unit tests
 - CI on GitHub that starts the ParaBank container and runs the tests and a real replay.
 - An approval queue for the MCP path, so a person can approve a held request instead of it being refused, plus an audit log of every tool call.
 - Authentication on the server and per user credentials.
-- Self repair: when a replay hard fails because a page changed, re record the workflow and let a person approve the new version.
+- Treat a saved locator that suddenly matches several elements as broken, so the promo case above is repaired instead of clicked.
+- Let the MCP server flag "element not found" failures so an agent can tell an operator a repair is needed.
 - Having Claude propose the `extract` rules and moving `request_loan` off the code registry.
 - More workflows, starting with transfer funds, find transactions and bill pay, and a second app to show one recording approach working across different systems.
 - A small web console for run history, screenshots and approvals.
