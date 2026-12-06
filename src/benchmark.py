@@ -173,6 +173,8 @@ def _report(discovery: list[dict], replays: list[dict], llm_calls: int) -> dict:
             "api_calls_mean": round(statistics.mean(r["api_calls"] for r in discovery), 1),
             "input_tokens_mean": round(statistics.mean(r["input_tokens"] for r in discovery)),
             "output_tokens_mean": round(statistics.mean(r["output_tokens"] for r in discovery)),
+            "cache_read_tokens_mean": round(statistics.mean(r.get("cache_read_tokens", 0) for r in discovery)),
+            "cache_write_tokens_mean": round(statistics.mean(r.get("cache_write_tokens", 0) for r in discovery)),
             "cost_usd_mean": round(statistics.mean(r["cost_usd"] for r in discovery), 4),
         }
     if replays:
@@ -200,7 +202,9 @@ def _print_table(report: dict) -> None:
               f"{r['total_seconds']['median']} (login + loan) |")
         print(f"| p95 time (s) | - | {r['total_seconds']['p95']} (login + loan) |")
         print(f"| LLM API calls / run | {d['api_calls_mean']} | {r['llm_api_calls_measured']} (measured) |")
-        print(f"| Tokens / run (in / out) | {d['input_tokens_mean']} / {d['output_tokens_mean']} | 0 / 0 |")
+        print(f"| Input tokens / run (uncached / cache read / cache write) | {d['input_tokens_mean']} / "
+              f"{d['cache_read_tokens_mean']} / {d['cache_write_tokens_mean']} | 0 |")
+        print(f"| Output tokens / run | {d['output_tokens_mean']} | 0 |")
         print(f"| Est. cost / run | ${d['cost_usd_mean']} | $0 |")
         print(f"\nReplay loan outcomes: {r['loan_outcomes']}")
 
