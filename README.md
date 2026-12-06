@@ -26,7 +26,7 @@ Agents can only replay. They can't trigger a recording, which keeps costs predic
 
 | Piece | What it does here |
 |---|---|
-| Claude (Anthropic API) | The decision maker, during recording only. It reads the page, chooses the next action and says when the goal is reached. It plays no part in replay. |
+| Claude (Anthropic API) | The decision maker, during recording only. It reads the page, chooses the next action and says when the goal is reached. Each turn resends the conversation so far, so recording uses prompt caching to read the earlier turns cheaply instead of paying for them again. It plays no part in replay. |
 | Playwright | Drives a real Chromium browser. It is Claude's eyes, because it turns each page into an accessibility tree (a short list of roles and names that works even on old markup with no test ids), and its hands, because it does the clicking, typing and dropdown picking. Replay uses it too, with nobody steering. |
 | Pydantic | Defines the artifact as a typed, versioned schema, so a recording is data you can validate, diff and review, not a chat transcript. |
 | Replay engine | Plain Python. It swaps placeholders for real values, finds each element using the locator saved at recording time (with a fallback), waits for the expected end state, reads the outputs and labels the result as success, known outcome or hard failure. |
@@ -77,6 +77,8 @@ Measured on `request_loan` with `python -m src.benchmark` on 2026-12-06, headles
 | Estimated cost per run | about $0.08 | $0 |
 
 Replay is roughly 60 times faster for the same step, and its timing barely moves from run to run. The zero is measured: the benchmark wraps the Anthropic client during replay and counts calls. Cost uses Claude Sonnet 5 list pricing of $2 per million input tokens and $10 per million output tokens.
+
+These discovery numbers were measured before recording started using prompt caching. Each turn now caches the conversation so far, and the next turn reads it at a tenth of the input price (writing it costs 1.25 times), so recording should cost noticeably less. That saving hasn't been measured yet. The benchmark now reports cached tokens separately and prices them, so the next `python -m src.benchmark` run will show it.
 
 The benchmark also caught a slowdown in my own code. Replay used to sleep for a fixed second after every step, which made the loan step take 3.7 s. Swapping that for a wait on the page state replay actually needs brought it down to a fraction of a second.
 
