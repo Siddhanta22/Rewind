@@ -14,8 +14,7 @@ from .config import SafetyConfig
 def redact_value(name: str, value: Any, config: SafetyConfig) -> Any:
     if not isinstance(value, str):
         return value
-    lname = name.lower()
-    if any(pattern in lname for pattern in config.secret_param_patterns):
+    if config.is_secret_name(name):
         return "***REDACTED***"
     return value
 

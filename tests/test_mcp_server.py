@@ -4,12 +4,15 @@ is stubbed, so nothing here touches the network."""
 
 import asyncio
 import json
+from typing import get_args
 
 import pytest
 from mcp import Client
 
 from src import mcp_server
-from src.replay.result import FailureDetail, ReplayResult
+from src.replay import engine
+from src.replay.result import FailureDetail, ReplayResult, ReplayStatus
+from src.schema import ParamSpec
 
 
 def call(tool: str, arguments: dict):
@@ -138,7 +141,7 @@ def test_an_unexpected_error_comes_back_as_a_server_error_without_its_text(monke
     monkeypatch.setenv("PARABANK_USERNAME", "u")
     monkeypatch.setenv("PARABANK_PASSWORD", "p")
     monkeypatch.setattr(mcp_server, "RUNS_ROOT", tmp_path)
-    monkeypatch.setattr(mcp_server, "replay", site_down)
+    monkeypatch.setattr(engine, "replay", site_down)
 
     result, payload = call("get_account_overview", {})
     assert payload["status"] == "server_error"
@@ -147,3 +150,32 @@ def test_an_unexpected_error_comes_back_as_a_server_error_without_its_text(monke
     assert "secret.htm" not in json.dumps(payload)
     log = next(tmp_path.rglob("log.jsonl")).read_text()
     assert "ERR_CONNECTION_REFUSED" in log  # the details stay in the local run log
+
+
+def test_instructions_name_every_status_a_call_can_return():
+    replay_statuses = set(get_args(ReplayStatus))
+    assert replay_statuses <= mcp_server.STATUSES.keys()
+    for status in mcp_server.STATUSES:
+        assert status in mcp_server.INSTRUCTIONS
+    assert mcp_server.ERROR_STATUSES == {"hard_failure", "invalid_request", "server_error"}
+
+
+def test_a_failure_after_login_names_the_capability_that_failed(monkeypatch, tmp_path):
+    def login_ok_then_fail(page, artifact, params, **kwargs):
+        if artifact.capability_id == "login":
+            return ReplayResult(status="success")
+        return ReplayResult(status="hard_failure")
+
+    monkeypatch.setenv("PARABANK_USERNAME", "u")
+    monkeypatch.setenv("PARABANK_PASSWORD", "p")
+    monkeypatch.setattr(mcp_server, "RUNS_ROOT", tmp_path)
+    monkeypatch.setattr(engine, "replay", login_ok_then_fail)
+
+    _, payload = call("get_account_overview", {})
+    assert payload["status"] == "hard_failure"
+    assert payload["failed_at"]["capability"] == "get_account_overview"
+
+
+def test_every_param_type_has_an_input_schema():
+    for kind in get_args(ParamSpec.model_fields["type"].annotation):
+        assert mcp_server._input_schema(ParamSpec(name="x", type=kind))["type"] == kind

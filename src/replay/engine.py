@@ -59,10 +59,9 @@ def replay(
     # so evidence scrubs them everywhere - deliberately not all params, so
     # legitimate business data (loan_amount, etc.) stays visible and useful
     # in evidence. ParamSpec has no per-field secret flag today (a
-    # documented schema gap), so this infers from the same name patterns
-    # redact_dict already uses.
+    # documented schema gap), so this infers from the name, as redact_dict does.
     for key, value in params.items():
-        if any(pattern in key.lower() for pattern in safety.secret_param_patterns):
+        if safety.is_secret_name(key):
             evidence.add_secret(str(value))
     # Fail closed: with escalation off there is no one to ask, so a call that
     # needs approval is refused up front, before the browser is touched.
@@ -334,6 +333,14 @@ def _escalate(
     request_intervention(page, context, evidence)
 
 
+class ChainError(Exception):
+    """A call in run_chain raised; the original error is __cause__."""
+
+    def __init__(self, capability_id: str):
+        super().__init__(f"{capability_id} raised")
+        self.capability_id = capability_id
+
+
 def run_chain(
     page: Page,
     calls: list[tuple[Artifact, dict]],
@@ -345,11 +352,15 @@ def run_chain(
 ) -> list[ReplayResult]:
     """The composition mechanism for login -> request_loan: a loop over
     (artifact, params) pairs sharing one page, short-circuiting if any
-    non-final call doesn't succeed."""
+    non-final call doesn't succeed. The last result belongs to
+    calls[len(results) - 1]. If a call raises, ChainError names it."""
     results = []
     for artifact, params in calls:
-        result = replay(page, artifact, params, safety=safety, evidence=evidence,
-                        enable_escalation=enable_escalation, repairer=repairer)
+        try:
+            result = replay(page, artifact, params, safety=safety, evidence=evidence,
+                            enable_escalation=enable_escalation, repairer=repairer)
+        except Exception as e:
+            raise ChainError(artifact.capability_id) from e
         results.append(result)
         if result.status != "success":
             break
