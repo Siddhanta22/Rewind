@@ -69,7 +69,9 @@ def _login(page: Page) -> None:
     page.wait_for_load_state("networkidle")
 
 
-def _stats(values: list[float]) -> dict:
+def _stats(values: list[float]) -> dict | None:
+    if not values:
+        return None  # e.g. every login failed, so no loan step was timed
     xs = sorted(values)
     n = len(xs)
     return {
