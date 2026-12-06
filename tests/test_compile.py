@@ -80,3 +80,17 @@ def test_step_text_does_not_keep_the_recording_example_values():
     assert step.value == "{from_account_id}"
     assert "12345" not in step.description and "12345" not in step.locator.reasoning
     assert "{from_account_id}" in step.description
+
+
+def test_a_click_repeated_straight_away_is_one_step():
+    # Claude pressed Apply Now again while the result was slow to render
+    assert _steps(_fill("#amount", "1000"), _click("#apply"), _click("#apply")) == [
+        ("fill", "{loan_amount}"),
+        ("click", "#apply"),
+    ]
+
+
+def test_short_example_values_are_not_scrubbed_from_step_text():
+    task = TASK.model_copy(update={"inputs": [DiscoveryInput(name="term", value="1", param_type="number")]})
+    entry = _log(("click", {"strategy": "css", "value": "#go", "reasoning": "Click step 1 of the form"}))
+    assert compile_artifact(entry, task, FINISH, run_id="r").steps[0].description == "Click step 1 of the form"
