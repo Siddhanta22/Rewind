@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T22:44:29+00:00",
+  "generated_at": "2026-12-06T23:37:27+00:00",
   "artifact": "request_loan v1",
   "params": {
     "loan_amount": "1000",
@@ -21,7 +21,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.17
+        "seconds": 0.15
       },
       {
         "mutation": "rename_amount_id",
@@ -48,7 +48,7 @@
         "correct": false,
         "failed_step": 1,
         "repaired_steps": 0,
-        "seconds": 3.06
+        "seconds": 3.07
       },
       {
         "mutation": "relabel_submit",
@@ -66,7 +66,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.12
+        "seconds": 0.08
       },
       {
         "mutation": "wrapped_in_divs",
@@ -75,7 +75,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.12
+        "seconds": 0.08
       },
       {
         "mutation": "reordered_fields",
@@ -84,7 +84,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.12
+        "seconds": 0.08
       },
       {
         "mutation": "extra_field",
@@ -93,7 +93,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.12
+        "seconds": 0.06
       },
       {
         "mutation": "promo_button_with_same_label",
@@ -102,7 +102,7 @@
         "correct": false,
         "failed_step": 4,
         "repaired_steps": 0,
-        "seconds": 0.08
+        "seconds": 0.07
       },
       {
         "mutation": "rename_and_relabel",
@@ -111,7 +111,7 @@
         "correct": false,
         "failed_step": 1,
         "repaired_steps": 0,
-        "seconds": 3.04
+        "seconds": 3.05
       },
       {
         "mutation": "result_heading_changed",
@@ -120,7 +120,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 5.12
+        "seconds": 5.13
       }
     ]
   },
@@ -128,13 +128,13 @@
     "model": "claude-sonnet-5",
     "summary": {
       "cases": 12,
-      "survived": 11,
+      "survived": 10,
       "silently_wrong": 0,
-      "repaired_steps": 11
+      "repaired_steps": 10
     },
     "api_calls": 11,
     "input_tokens": 15255,
-    "output_tokens": 2931,
+    "output_tokens": 3863,
     "cases": [
       {
         "mutation": "none",
@@ -152,7 +152,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 1,
-        "seconds": 6.86
+        "seconds": 6.81
       },
       {
         "mutation": "rename_all_ids",
@@ -161,7 +161,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 3,
-        "seconds": 18.16
+        "seconds": 19.62
       },
       {
         "mutation": "ids_replaced_by_names",
@@ -170,7 +170,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 3,
-        "seconds": 18.49
+        "seconds": 16.93
       },
       {
         "mutation": "relabel_submit",
@@ -179,7 +179,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 1,
-        "seconds": 5.46
+        "seconds": 5.05
       },
       {
         "mutation": "submit_as_button_element",
@@ -188,7 +188,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.07
+        "seconds": 0.08
       },
       {
         "mutation": "wrapped_in_divs",
@@ -197,7 +197,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.07
+        "seconds": 0.08
       },
       {
         "mutation": "reordered_fields",
@@ -206,7 +206,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.07
+        "seconds": 0.08
       },
       {
         "mutation": "extra_field",
@@ -215,16 +215,16 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 0,
-        "seconds": 0.07
+        "seconds": 0.08
       },
       {
         "mutation": "promo_button_with_same_label",
         "description": "A promo with its own 'Apply Now' button appears before the form",
-        "status": "success",
-        "correct": true,
-        "failed_step": null,
-        "repaired_steps": 1,
-        "seconds": 11.5
+        "status": "hard_failure",
+        "correct": false,
+        "failed_step": 4,
+        "repaired_steps": 0,
+        "seconds": 21.93
       },
       {
         "mutation": "rename_and_relabel",
@@ -233,7 +233,7 @@
         "correct": true,
         "failed_step": null,
         "repaired_steps": 2,
-        "seconds": 11.48
+        "seconds": 11.62
       },
       {
         "mutation": "result_heading_changed",

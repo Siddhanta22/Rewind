@@ -1,16 +1,18 @@
 {
-  "generated_at": "2026-12-06T21:48:50+00:00",
+  "generated_at": "2026-12-06T23:32:19+00:00",
   "environment": {
     "python": "3.10.7",
-    "playwright": "1.62.0",
-    "anthropic_sdk": "0.122.0",
+    "playwright": "1.65.3",
+    "anthropic_sdk": "2.17.0",
     "model": "claude-sonnet-5",
     "headless": true,
     "target": "http://localhost:8080/parabank"
   },
   "pricing_usd_per_million_tokens": {
     "input": 2.0,
-    "output": 10.0
+    "output": 10.0,
+    "cache_read": 0.2,
+    "cache_write": 2.5
   },
   "params": {
     "loan_amount": "100",
@@ -21,37 +23,40 @@
       "runs": 3,
       "success_rate": 1.0,
       "seconds": {
-        "min": 12.3,
-        "median": 12.53,
-        "p95": 13.07,
-        "max": 13.07,
-        "mean": 12.63
+        "min": 15.65,
+        "median": 17.11,
+        "p95": 18.37,
+        "max": 18.37,
+        "mean": 17.04
       },
-      "api_calls_mean": 6,
-      "input_tokens_mean": 34128,
-      "output_tokens_mean": 1077,
-      "cost_usd_mean": 0.079
+      "api_calls_mean": 6.7,
+      "input_tokens_mean": 13,
+      "output_tokens_mean": 1287,
+      "cache_read_tokens_mean": 36651,
+      "cache_write_tokens_mean": 8965,
+      "cost_usd_mean": 0.0426
     },
     "replay": {
       "runs": 20,
       "success_rate": 1.0,
       "total_seconds": {
-        "min": 0.42,
-        "median": 0.45,
-        "p95": 0.63,
-        "max": 0.67,
-        "mean": 0.48
+        "min": 0.5,
+        "median": 0.71,
+        "p95": 1.59,
+        "max": 1.66,
+        "mean": 0.84
       },
       "loan_seconds": {
-        "min": 0.21,
-        "median": 0.21,
-        "p95": 0.27,
-        "max": 0.32,
-        "mean": 0.22
+        "min": 0.23,
+        "median": 0.34,
+        "p95": 1.2,
+        "max": 1.29,
+        "mean": 0.45
       },
       "llm_api_calls_measured": 0,
       "loan_outcomes": {
-        "Approved": 20
+        "Approved": 5,
+        "Denied": 15
       },
       "cost_usd": 0.0
     }
@@ -59,27 +64,33 @@
   "discovery_runs": [
     {
       "status": "success",
-      "seconds": 12.53,
+      "seconds": 15.65,
       "api_calls": 6,
-      "input_tokens": 33912,
-      "output_tokens": 1035,
-      "cost_usd": 0.0782
+      "input_tokens": 12,
+      "output_tokens": 1339,
+      "cache_read_tokens": 30931,
+      "cache_write_tokens": 8931,
+      "cost_usd": 0.0419
     },
     {
       "status": "success",
-      "seconds": 12.3,
-      "api_calls": 6,
-      "input_tokens": 34126,
-      "output_tokens": 1057,
-      "cost_usd": 0.0788
+      "seconds": 18.37,
+      "api_calls": 7,
+      "input_tokens": 14,
+      "output_tokens": 1257,
+      "cache_read_tokens": 39510,
+      "cache_write_tokens": 8959,
+      "cost_usd": 0.0429
     },
     {
       "status": "success",
-      "seconds": 13.07,
-      "api_calls": 6,
-      "input_tokens": 34346,
-      "output_tokens": 1140,
-      "cost_usd": 0.0801
+      "seconds": 17.11,
+      "api_calls": 7,
+      "input_tokens": 14,
+      "output_tokens": 1264,
+      "cache_read_tokens": 39512,
+      "cache_write_tokens": 9005,
+      "cost_usd": 0.0431
     }
   ],
   "replay_runs": [
@@ -87,161 +98,161 @@
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 0.36,
-      "loan_seconds": 0.26,
-      "total_seconds": 0.62
+      "login_seconds": 0.39,
+      "loan_seconds": 0.27,
+      "total_seconds": 0.66
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 0.25,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.47
+      "login_seconds": 0.47,
+      "loan_seconds": 0.41,
+      "total_seconds": 0.87
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 0.24,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.45
+      "login_seconds": 0.38,
+      "loan_seconds": 0.35,
+      "total_seconds": 0.73
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 0.22,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.43
+      "login_seconds": 0.35,
+      "loan_seconds": 0.37,
+      "total_seconds": 0.72
     },
     {
       "login_status": "success",
       "loan_status": "success",
       "loan_outcome": "Approved",
-      "login_seconds": 0.31,
-      "loan_seconds": 0.32,
+      "login_seconds": 0.34,
+      "loan_seconds": 0.29,
       "total_seconds": 0.63
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.22,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.45
+      "loan_outcome": "Denied",
+      "login_seconds": 0.37,
+      "loan_seconds": 1.29,
+      "total_seconds": 1.66
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.23,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.45
+      "loan_outcome": "Denied",
+      "login_seconds": 0.52,
+      "loan_seconds": 0.26,
+      "total_seconds": 0.79
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.22,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.44
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.25,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.45
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.23,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.44
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.21,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.42
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
+      "loan_outcome": "Denied",
       "login_seconds": 0.3,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.52
+      "loan_seconds": 0.25,
+      "total_seconds": 0.55
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.22,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.43
+      "loan_outcome": "Denied",
+      "login_seconds": 0.35,
+      "loan_seconds": 0.25,
+      "total_seconds": 0.6
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.23,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.43
+      "loan_outcome": "Denied",
+      "login_seconds": 0.33,
+      "loan_seconds": 0.36,
+      "total_seconds": 0.7
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.22,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.44
+      "loan_outcome": "Denied",
+      "login_seconds": 0.49,
+      "loan_seconds": 0.63,
+      "total_seconds": 1.12
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.28,
-      "loan_seconds": 0.22,
+      "loan_outcome": "Denied",
+      "login_seconds": 0.46,
+      "loan_seconds": 0.66,
+      "total_seconds": 1.11
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.59,
+      "loan_seconds": 0.58,
+      "total_seconds": 1.17
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.43,
+      "loan_seconds": 0.56,
+      "total_seconds": 0.99
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.38,
+      "loan_seconds": 1.2,
+      "total_seconds": 1.59
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.43,
+      "loan_seconds": 0.26,
+      "total_seconds": 0.69
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.31,
+      "loan_seconds": 0.23,
+      "total_seconds": 0.54
+    },
+    {
+      "login_status": "success",
+      "loan_status": "success",
+      "loan_outcome": "Denied",
+      "login_seconds": 0.27,
+      "loan_seconds": 0.23,
       "total_seconds": 0.5
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.24,
-      "loan_seconds": 0.21,
-      "total_seconds": 0.45
+      "loan_outcome": "Denied",
+      "login_seconds": 0.32,
+      "loan_seconds": 0.25,
+      "total_seconds": 0.57
     },
     {
       "login_status": "success",
       "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.27,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.49
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.23,
-      "loan_seconds": 0.22,
-      "total_seconds": 0.45
-    },
-    {
-      "login_status": "success",
-      "loan_status": "success",
-      "loan_outcome": "Approved",
-      "login_seconds": 0.4,
-      "loan_seconds": 0.27,
-      "total_seconds": 0.67
+      "loan_outcome": "Denied",
+      "login_seconds": 0.29,
+      "loan_seconds": 0.34,
+      "total_seconds": 0.62
     }
   ]
 }

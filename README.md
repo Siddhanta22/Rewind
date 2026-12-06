@@ -64,25 +64,28 @@ A denied loan comes back as a normal result with `status: Denied`, because the w
 
 ## Results
 
-Measured on `request_loan` with `python -m src.benchmark` on 2026-12-06, headless Chromium, `claude-sonnet-5`, against a local ParaBank in Docker.
+Measured on `request_loan` with `python -m src.benchmark` on 2026-12-06, headless Chromium, `claude-sonnet-5`, anthropic SDK 2.17, Playwright 1.65, against a local ParaBank in Docker.
 
 | | Discovery (LLM loop) | Replay (no LLM) |
 |---|---|---|
 | Runs | 3 | 20 |
 | Success rate | 100% | 100% |
-| Time for the loan step, median | 12.5 s (range 12.3 to 13.1) | 0.21 s (range 0.21 to 0.32) |
-| Time including login, median | n/a | 0.45 s (p95 0.63) |
-| LLM API calls per run | 6 | 0 |
-| Tokens per run, in and out | about 34,100 and 1,100 | 0 and 0 |
-| Estimated cost per run | about $0.08 | $0 |
+| Time for the loan step, median | 17.1 s (range 15.7 to 18.4) | 0.34 s (range 0.23 to 1.29) |
+| Time including login, median | n/a | 0.71 s (p95 1.59) |
+| LLM API calls per run | 6.7 | 0 |
+| Input tokens per run | about 45,600, of which 36,700 read from cache | 0 |
+| Output tokens per run | about 1,300 | 0 |
+| Estimated cost per run | about $0.043 | $0 |
 
-Replay is roughly 60 times faster for the same step, and its timing barely moves from run to run. The zero is measured: the benchmark wraps the Anthropic client during replay and counts calls. Cost uses Claude Sonnet 5 list pricing of $2 per million input tokens and $10 per million output tokens.
+Replay is roughly 50 times faster for the same step. The zero is measured: the benchmark wraps the Anthropic client during replay and counts calls. Cost uses Claude Sonnet 5 list pricing of $2 per million input tokens and $10 per million output tokens, with cache reads at a tenth of that input price and cache writes at 1.25 times.
 
-These discovery numbers were measured before recording started using prompt caching. Each turn now caches the conversation so far, and the next turn reads it at a tenth of the input price (writing it costs 1.25 times), so recording should cost noticeably less. That saving hasn't been measured yet. The benchmark now reports cached tokens separately and prices them, so the next `python -m src.benchmark` run will show it.
+Prompt caching roughly halved the cost of a recording. Each turn resends the whole conversation so far, so recording now caches it and the next turn reads it back instead of paying full price. Before caching, the same benchmark measured about 34,100 input tokens and $0.08 per recording; now about 80% of the input is read from cache and a recording costs about $0.043, even though this run averaged slightly more calls.
+
+Replay's tail is from a cold server: ParaBank had been restarted three minutes before. A second run of 20 replays straight after measured a 0.25 s median for the loan step (0.58 s with login), close to the 0.21 s measured earlier on a server that had been up longer.
 
 The benchmark also caught a slowdown in my own code. Replay used to sleep for a fixed second after every step, which made the loan step take 3.7 s. Swapping that for a wait on the page state replay actually needs brought it down to a fraction of a second.
 
-Take the numbers with some salt. Discovery was only run 3 times, and a local instance has no network latency, which flatters replay more than discovery (discovery's time is mostly waiting on the model). An earlier run against the public demo site, over the internet and with the older 3-step loan workflow, measured 0.41 s against 13.1 s, about 32 times. Raw data is in [`benchmarks/results.json`](benchmarks/results.json).
+Take the numbers with some salt. Discovery was only run 3 times, and its time is mostly waiting on the model, which varies from day to day (12.5 s median in an earlier run), and a local instance has no network latency, which flatters replay more than discovery (discovery's time is mostly waiting on the model). An earlier run against the public demo site, over the internet and with the older 3-step loan workflow, measured 0.41 s against 13.1 s, about 32 times. Raw data is in [`benchmarks/results.json`](benchmarks/results.json).
 
 ## Robustness: what happens when the page changes
 
@@ -100,13 +103,15 @@ A recording is only useful while the page still looks like it did. To measure ho
 | Down payment moves above the amount | ok | ok |
 | A new optional field appears | ok | ok |
 | The amount id and submit label both change | fails at step 1 | ok, 2 repaired |
-| A promo with its own "Apply Now" button appears first | fails at step 4, nothing clicked | ok, 1 repaired |
+| A promo with its own "Apply Now" button appears first | fails at step 4, nothing clicked | fails at step 4, repair rejected (see below) |
 | The confirmation heading is reworded | fails | fails |
-| **Survived** | **5 of 12** | **11 of 12**, none silently wrong |
+| **Survived** | **5 of 12** | **10 of 12**, none silently wrong |
 
-Measured 2026-12-06 with `claude-sonnet-5`. The 11 repairs took one API call each, about 1,400 input and 270 output tokens, so roughly $0.005 per repaired step against about $0.08 to record the workflow again. A repaired case took 5 to 18 s depending on how many steps needed fixing: each repair is a 3 s wait before replay decides an element is gone, plus the Claude call. Raw data is in [`benchmarks/robustness.json`](benchmarks/robustness.json).
+Measured 2026-12-06 with `claude-sonnet-5` and anthropic SDK 2.17. Repair made 11 API calls, about 1,400 input and 350 output tokens each, so roughly $0.006 per call against about $0.043 to record the workflow again. A repaired case took 5 to 20 s depending on how many steps needed fixing: each repair is a 3 s wait before replay decides an element is gone, plus the Claude call. An earlier run of the same benchmark repaired the promo case too, for 11 of 12. Raw data is in [`benchmarks/robustness.json`](benchmarks/robustness.json).
 
-The promo case is the subtle one. The saved locator, "the button named Apply Now", still finds a button, but now finds two, and the promo comes first. Replay used to press the first match, so it clicked the promo. Now a locator has to match exactly one visible element, during recording as well as replay, so two matches stops the step before anything is clicked and hands it to repair. Claude is told the locator matches two elements, not that it matches none, and anchored the button to the loan form's own table. When it was first told "no longer matches", it proposed another locator that still matched both, which the checks rejected.
+The promo case is the subtle one. The saved locator, "the button named Apply Now", still finds a button, but now finds two, and the promo comes first. Replay used to press the first match, so it clicked the promo. Now a locator has to match exactly one visible element, during recording as well as replay, so two matches stops the step before anything is clicked and hands it to repair. Claude is told the locator matches two elements, not that it matches none, and usually anchors the button to the loan form's own table. When it was first told "no longer matches", it proposed another locator that still matched both, which the checks rejected.
+
+This case is the least reliable one. Repair gets one Claude call, and the proposal is checked before it is used. In the benchmark run above, Claude proposed `tr:has-text("Apply Now") button`, but the real submit is an `<input>`, not a `<button>`, so the locator matched nothing. The check rejected it and the run stopped with nothing submitted. Run 5 more times on its own, the case was repaired 4 times, each with a locator scoped to the loan form, and failed safely once the same way. Counting the benchmark run, that is 4 repairs out of 6 attempts, and never a wrong click.
 
 The one remaining failure is outside what repair is for: when the confirmation heading is reworded, every step works and only the final check fails. It fails loudly rather than reporting a false success, and needs a new recording.
 
@@ -249,6 +254,7 @@ tests/                 unit tests
 ## Where it could go
 
 - Retry with backoff for transient failures.
+- A second repair attempt that tells Claude why its first proposal was rejected, for cases like the promo button where one call sometimes misses.
 - CI on GitHub that starts the ParaBank container and runs the tests and a real replay.
 - An approval queue for the MCP path, so a person can approve a held request instead of it being refused, plus an audit log of every tool call.
 - Authentication on the server and per user credentials.
