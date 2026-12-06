@@ -10,6 +10,7 @@ import pytest
 from mcp import Client
 
 from src import mcp_server
+from src.replay import engine
 from src.replay.result import FailureDetail, ReplayResult, ReplayStatus
 
 
@@ -139,7 +140,7 @@ def test_an_unexpected_error_comes_back_as_a_server_error_without_its_text(monke
     monkeypatch.setenv("PARABANK_USERNAME", "u")
     monkeypatch.setenv("PARABANK_PASSWORD", "p")
     monkeypatch.setattr(mcp_server, "RUNS_ROOT", tmp_path)
-    monkeypatch.setattr(mcp_server, "replay", site_down)
+    monkeypatch.setattr(engine, "replay", site_down)
 
     result, payload = call("get_account_overview", {})
     assert payload["status"] == "server_error"
@@ -156,3 +157,19 @@ def test_instructions_name_every_status_a_call_can_return():
     for status in mcp_server.STATUSES:
         assert status in mcp_server.INSTRUCTIONS
     assert mcp_server.ERROR_STATUSES == {"hard_failure", "invalid_request", "server_error"}
+
+
+def test_a_failure_after_login_names_the_capability_that_failed(monkeypatch, tmp_path):
+    def login_ok_then_fail(page, artifact, params, **kwargs):
+        if artifact.capability_id == "login":
+            return ReplayResult(status="success")
+        return ReplayResult(status="hard_failure")
+
+    monkeypatch.setenv("PARABANK_USERNAME", "u")
+    monkeypatch.setenv("PARABANK_PASSWORD", "p")
+    monkeypatch.setattr(mcp_server, "RUNS_ROOT", tmp_path)
+    monkeypatch.setattr(engine, "replay", login_ok_then_fail)
+
+    _, payload = call("get_account_overview", {})
+    assert payload["status"] == "hard_failure"
+    assert payload["failed_at"]["capability"] == "get_account_overview"

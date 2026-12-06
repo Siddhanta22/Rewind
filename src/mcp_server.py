@@ -24,7 +24,7 @@ from mcp.server.stdio import stdio_server
 from playwright.sync_api import sync_playwright
 
 from src.observability.logger import EvidenceLogger
-from src.replay.engine import replay
+from src.replay.engine import ChainError, run_chain
 from src.replay.result import ReplayResult
 from src.replay.validation import validate_params
 from src.safety.config import SafetyConfig
@@ -135,30 +135,28 @@ def run_capability(
         (artifact, {name: str(value) for name, value in arguments.items()}),
     ]
 
-    result, stage = None, SESSION_CAPABILITY
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
                 page = browser.new_context().new_page()
-                for step_artifact, params in calls:
-                    stage = step_artifact.capability_id
-                    result = replay(page, step_artifact, params, safety=SAFETY, evidence=evidence)
-                    if result.status != "success":
-                        break
+                results = run_chain(page, calls, safety=SAFETY, evidence=evidence)
             finally:
                 browser.close()
     except Exception as e:  # noqa: BLE001 - anything at all must still come back as a status
         # The exception text can carry URLs or page details, so it stays in the
         # local run log; the agent learns only where the run stopped.
-        evidence.log_event("server_error", capability_id=stage, error=f"{type(e).__name__}: {e}")
+        stage = e.capability_id if isinstance(e, ChainError) else SESSION_CAPABILITY
+        cause = e.__cause__ if isinstance(e, ChainError) else e
+        evidence.log_event("server_error", capability_id=stage, error=f"{type(cause).__name__}: {cause}")
         return {
             "status": "server_error",
             "run_id": run_id,
             "failed_at": {"capability": stage},
             "detail": "The run stopped unexpectedly. Details are in the local run log for this run_id.",
         }
-    return _payload(result, stage, run_id)
+    stage = calls[len(results) - 1][0].capability_id
+    return _payload(results[-1], stage, run_id)
 
 
 async def _handle_call(

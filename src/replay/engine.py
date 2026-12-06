@@ -232,6 +232,14 @@ def _escalate(
     request_intervention(page, context, evidence)
 
 
+class ChainError(Exception):
+    """A call in run_chain raised; the original error is __cause__."""
+
+    def __init__(self, capability_id: str):
+        super().__init__(f"{capability_id} raised")
+        self.capability_id = capability_id
+
+
 def run_chain(
     page: Page,
     calls: list[tuple[Artifact, dict]],
@@ -242,10 +250,14 @@ def run_chain(
 ) -> list[ReplayResult]:
     """The composition mechanism for login -> request_loan: a loop over
     (artifact, params) pairs sharing one page, short-circuiting if any
-    non-final call doesn't succeed."""
+    non-final call doesn't succeed. The last result belongs to
+    calls[len(results) - 1]. If a call raises, ChainError names it."""
     results = []
     for artifact, params in calls:
-        result = replay(page, artifact, params, safety=safety, evidence=evidence, enable_escalation=enable_escalation)
+        try:
+            result = replay(page, artifact, params, safety=safety, evidence=evidence, enable_escalation=enable_escalation)
+        except Exception as e:
+            raise ChainError(artifact.capability_id) from e
         results.append(result)
         if result.status != "success":
             break
