@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 from src.repair.claude_repairer import ClaudeRepairer
 
-from .test_replay_engine import LOAN_FORM
+from .test_replay_engine import LOAN_FORM, WITH_PROMO
 from .test_safety_gate import LOAN
 
 RENAMED = LOAN_FORM.replace('id="amount"', 'id="loanAmount"')
@@ -64,3 +64,16 @@ def test_no_tool_call_means_no_proposal(page):
 def test_a_malformed_tool_call_means_no_proposal(page):
     bad = _tool(strategy="telepathy", value="x", reasoning="?")
     assert ClaudeRepairer(FakeClient(bad))(page, LOAN.steps[0]) is None
+
+
+def test_claude_is_told_when_the_problem_is_two_matches_not_none(page):
+    # Saying "no longer matches" here made Claude propose another locator
+    # that also matched both buttons. It needs to know what actually broke.
+    page.set_content(WITH_PROMO)
+    client = FakeClient()
+    ClaudeRepairer(client)(page, LOAN.steps[3])
+    prompt = client.requests[0]["messages"][0]["content"]
+    assert "matches 2 visible elements" in prompt
+    page.set_content(RENAMED)
+    ClaudeRepairer(client)(page, LOAN.steps[0])
+    assert "matches nothing" in client.requests[1]["messages"][0]["content"]

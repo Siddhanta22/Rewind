@@ -14,7 +14,6 @@ from src.escalation.handoff import (
     request_approval,
     request_intervention,
 )
-from src.locator_utils import build_selector
 from src.observability.logger import EvidenceLogger
 from src.page_utils import safe_text_snippet
 from src.safety.config import SafetyConfig
@@ -31,7 +30,7 @@ from src.schema import Artifact, Locator, Step
 
 from .checkpoint import evaluate_condition
 from .extractors import extract_outputs
-from .locators import LocatorResolutionError, resolve_locator
+from .locators import LocatorResolutionError, resolve_locator, visible_matches
 from .result import FailureDetail, Repair, ReplayResult
 from .substitution import substitute
 
@@ -246,18 +245,18 @@ _FITS_ACTION = """([el, action]) => {
 
 def _repair_problem(page: Page, step: Step, steps: list[Step], proposed: Locator) -> str | None:
     try:
-        matches = page.locator(build_selector(proposed.strategy, proposed.value))
+        matches = visible_matches(page, proposed)  # the same rule replay applies to saved locators
         found = matches.count()
-        if found != 1 or not matches.first.is_visible():
-            return f"matches {found} elements, not exactly one visible element"
+        if found != 1:
+            return f"matches {found} visible elements, not exactly one"
         element = matches.first.element_handle(timeout=1000)
         if not page.evaluate(_FITS_ACTION, [element, step.action]):
             return f"the element can't take a {step.action} action"
         for other in steps:
             if other.index == step.index or other.locator is None:
                 continue
-            theirs = page.locator(build_selector(other.locator.strategy, other.locator.value))
-            if theirs.count() and page.evaluate("([a, b]) => a === b", [element, theirs.first.element_handle()]):
+            theirs = visible_matches(page, other.locator)
+            if theirs.count() and page.evaluate("([a, b]) => a === b", [element, theirs.first.element_handle(timeout=1000)]):
                 return f"step {other.index} already uses that element"
     except Exception as e:
         return f"could not check it: {type(e).__name__}"

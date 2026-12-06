@@ -141,13 +141,16 @@ def _synthesize_fallback(entry: RawLogEntry, primary: Locator) -> Locator | None
     meta = entry.resolved_element_meta
     if not meta:
         return None
-    if meta.get("id") and primary.strategy != "id_attribute":
+    # A fallback has to match one element as well (replay refuses one that
+    # matches several), so only an id or name unique on the page is used.
+    # Logs from before these flags existed count as unique, as they used to.
+    if meta.get("id") and meta.get("unique_id", True) and primary.strategy != "id_attribute":
         return Locator(
             strategy="id_attribute",
             value=meta["id"],
             reasoning="Synthesized from the live DOM id attribute captured at discovery time",
         )
-    if meta.get("name"):
+    if meta.get("name") and meta.get("unique_name", True):
         css_value = f'{(meta.get("tag") or "*").lower()}[name="{meta["name"]}"]'
         if css_value != primary.value:
             return Locator(

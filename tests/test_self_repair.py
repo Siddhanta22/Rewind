@@ -12,7 +12,7 @@ from src.replay.engine import replay
 from src.safety.config import SafetyConfig
 from src.schema import Locator, TargetInfo
 
-from .test_replay_engine import LARGE, LOAN_FORM, SMALL
+from .test_replay_engine import LARGE, LOAN_FORM, SMALL, WITH_HIDDEN_COPY, WITH_PROMO
 from .test_safety_gate import LOAN
 
 SAFETY = SafetyConfig()
@@ -29,6 +29,8 @@ def page():
         page = browser.new_page()
         page.route("**/requestloan.htm", lambda r: r.fulfill(content_type="text/html", body=LOAN_FORM))
         page.route("**/renamed.htm", lambda r: r.fulfill(content_type="text/html", body=RENAMED))
+        page.route("**/promo.htm", lambda r: r.fulfill(content_type="text/html", body=WITH_PROMO))
+        page.route("**/hiddencopy.htm", lambda r: r.fulfill(content_type="text/html", body=WITH_HIDDEN_COPY))
         yield page
         browser.close()
 
@@ -160,3 +162,26 @@ def test_a_repair_that_still_fails_is_not_kept_even_if_a_person_finishes(page, e
                     repairer=_proposes("id_attribute", "note"))  # an input, but read-only: fill fails
     assert (result.status, result.escalated) == ("success", True)
     assert result.repairs == []
+
+
+
+def _at(artifact, path):
+    return artifact.model_copy(update={"target": TargetInfo(base_url=f"https://parabank.parasoft.com/parabank/{path}")})
+
+
+def test_a_button_that_became_ambiguous_is_repaired_to_the_right_one(page, evidence):
+    repairer = _proposes("css", '#form input[value="Apply Now"]')
+    result = replay(page, _at(LOAN, "promo.htm"), SMALL, safety=SAFETY, evidence=evidence, repairer=repairer)
+    assert result.status == "success"
+    assert repairer.calls == [4]
+    assert page.evaluate("window.promoClicked") is None
+    assert page.evaluate("window.submitted") == 1
+
+
+def test_a_proposal_with_a_hidden_copy_counts_only_the_visible_one(page, evidence):
+    broken = LOAN.model_copy(deep=True)
+    broken.steps[3].locator.value = 'role=button[name="Apply"]'
+    result = replay(page, _at(broken, "hiddencopy.htm"), SMALL, safety=SAFETY, evidence=evidence,
+                    repairer=_proposes("css", 'input[value="Apply Now"]'))
+    assert result.status == "success"
+    assert page.evaluate("window.submitted") == 1

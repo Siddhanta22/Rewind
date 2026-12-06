@@ -16,12 +16,15 @@ from pydantic import ValidationError
 from src.discovery.accessibility import snapshot_text
 from src.discovery.claude_loop import MODEL, Usage
 from src.discovery.tool_schema import LOCATOR_STRATEGY
+from src.replay.locators import visible_matches
 from src.schema import Locator, Step
 
 SYSTEM = (
     "You repair one step of a recorded browser workflow. The page has changed since the "
-    "recording, and the step's saved locator no longer finds its element. Find the element on "
-    "the current page that does the same job and call propose_locator with a locator for it. "
+    "recording, and the step's saved locator no longer points at exactly one element: it either "
+    "matches nothing, or now matches several (e.g. a new button with the same label). Find the "
+    "one element on the current page that does the step's job and call propose_locator with a "
+    "locator that matches it and nothing else, for example scoped to its form. "
     "Prefer an id, then a name attribute or accessible name; avoid positions that shift when "
     "the layout changes. If no element on the page does that job, say so in text and do not "
     "call the tool: a wrong element is worse than no repair."
@@ -76,12 +79,29 @@ class ClaudeRepairer:
             return None
 
 
+def _what_it_matches(page: Page, locator: Locator | None) -> str:
+    """What each locator in the chain (the saved one, then its fallback)
+    matches now, so Claude knows whether the element went missing or got a
+    look-alike."""
+    parts = []
+    while locator is not None:
+        try:
+            count = visible_matches(page, locator).count()
+        except Exception:
+            count = 0
+        what = "matches nothing" if count == 0 else (
+            f"matches {count} visible elements, so it is no longer clear which one the step means")
+        parts.append(what if not parts else f"its fallback {locator.strategy}: {locator.value} {what}")
+        locator = locator.fallback
+    return "; ".join(parts) or "matches nothing"
+
+
 def _prompt(page: Page, step: Step) -> str:
     old = step.locator
     saved = f"{old.strategy}: {old.value}" if old else "none"
     return (
         f"Step {step.index} ({step.action}): {step.description}\n"
-        f"Saved locator that no longer matches: {saved}\n"
+        f"Saved locator: {saved}. On the current page it {_what_it_matches(page, old)}.\n"
         f"Why it was chosen at recording time: {old.reasoning if old else '-'}\n\n"
         f"Current page:\n{snapshot_text(page)}"
     )

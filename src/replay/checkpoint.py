@@ -26,7 +26,7 @@ def evaluate_condition(page: Page, condition: Condition, timeout_ms: int = 3000)
         if condition.locator is None:
             return False
         try:
-            resolve_locator(page, condition.locator, timeout_ms=timeout_ms)
+            resolve_locator(page, condition.locator, timeout_ms=timeout_ms, unique=False)
             return True
         except LocatorResolutionError:
             return False

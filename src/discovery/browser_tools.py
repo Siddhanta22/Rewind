@@ -7,11 +7,16 @@ so the caller (the Claude loop) has its next observation.
 from dataclasses import dataclass
 from typing import Any
 
+from playwright.sync_api import Locator as PWLocator
 from playwright.sync_api import Page
 
 from src.locator_utils import build_selector
 from src.safety.config import SafetyConfig
-from src.safety.enforcement import NavigationGuard, check_action_allowed, check_url_allowed
+from src.safety.enforcement import (
+    NavigationGuard,
+    check_action_allowed,
+    check_url_allowed,
+)
 
 from .accessibility import snapshot_text
 
@@ -35,15 +40,38 @@ def _wait_for_settle(page: Page, timeout_ms: int = 5000) -> None:
         pass  # not every action triggers navigation - timing out here is fine
 
 
-def _resolved_element_meta(page: Page, selector: str) -> dict[str, Any] | None:
+# unique_id / unique_name: whether that id, or tag + name, picks out only this
+# element among visible ones. compile builds the fallback locator from them,
+# and replay requires a fallback to match exactly one element as well.
+_META_JS = """el => {
+  const shown = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const count = sel => [...document.querySelectorAll(sel)].filter(shown).length;
+  const tag = el.tagName, id = el.id || null, name = el.getAttribute('name');
+  return {
+    tag, id, name,
+    unique_id: id ? count('#' + CSS.escape(id)) === 1 : false,
+    unique_name: name ? count(tag.toLowerCase() + '[name="' + CSS.escape(name) + '"]') === 1 : false,
+  };
+}"""
+
+
+def _resolved_element_meta(element: PWLocator) -> dict[str, Any] | None:
     """Captured from the live DOM at execution time - not guessed by Claude.
-    Used later by compile.py to build a deterministic locator fallback."""
+    Used later by compile.py to build a deterministic locator fallback.
+    Read before the action: afterwards the element may be gone or hidden
+    (e.g. a submitted form), and waiting for it would stall the run."""
     try:
-        return page.locator(selector).first.evaluate(
-            "el => ({tag: el.tagName, id: el.id || null, name: el.getAttribute('name')})"
-        )
+        return element.evaluate(_META_JS, timeout=1000)
     except Exception:
         return None
+
+
+class AmbiguousLocator(Exception):
+    def __init__(self, count: int):
+        super().__init__(
+            f"that locator matches {count} visible elements, and a saved step has to point at exactly one. "
+            "Use a more specific locator for the element you mean, e.g. scoped to its form or by its id"
+        )
 
 
 class BrowserTools:
@@ -61,6 +89,20 @@ class BrowserTools:
         url = self.guard.blocked[0]
         self.guard.blocked.clear()
         return ToolResult(ok=False, observation=f"blocked: that action tried to leave the allowed site ({url})")
+
+    def _one(self, selector: str):
+        """The single visible element `selector` matches. Replay refuses a
+        locator that matches several (src/replay/locators.py), so recording
+        does too: a step saved here must still mean one element there."""
+        matches = self.page.locator(selector).filter(visible=True)
+        matches.first.wait_for(state="visible", timeout=3000)
+        count = matches.count()
+        if count != 1:
+            raise AmbiguousLocator(count)
+        # Not .first: Playwright refuses to act on a locator that matches
+        # several elements at the moment of acting, so a duplicate that
+        # renders after the count above still can't be clicked by mistake.
+        return matches
 
     def _resolve_value(self, raw: str) -> str:
         # Secret tokens arrive as "{username}"/"{password}"; the real value
@@ -92,7 +134,11 @@ class BrowserTools:
         check_action_allowed("click", self.safety)
         selector = build_selector(strategy, value)
         try:
-            self.page.locator(selector).first.click(timeout=3000)
+            element = self._one(selector)
+            meta = _resolved_element_meta(element)
+            element.click(timeout=3000)
+        except AmbiguousLocator as e:
+            return ToolResult(ok=False, observation=f"click refused: {e}")
         except Exception as e:
             return self._blocked() or ToolResult(ok=False, observation=f"click failed: {e}")
         _wait_for_settle(self.page)
@@ -101,7 +147,7 @@ class BrowserTools:
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
-            resolved_element_meta=_resolved_element_meta(self.page, selector),
+            resolved_element_meta=meta,
         )
 
     def fill(self, strategy: str, value: str, text: str, reasoning: str = "") -> ToolResult:
@@ -109,7 +155,11 @@ class BrowserTools:
         selector = build_selector(strategy, value)
         resolved_text = self._resolve_value(text)
         try:
-            self.page.locator(selector).first.fill(resolved_text, timeout=3000)
+            element = self._one(selector)
+            meta = _resolved_element_meta(element)
+            element.fill(resolved_text, timeout=3000)
+        except AmbiguousLocator as e:
+            return ToolResult(ok=False, observation=f"fill refused: {e}")
         except Exception as e:
             return self._blocked() or ToolResult(ok=False, observation=f"fill failed: {e}")
         _wait_for_settle(self.page)
@@ -118,14 +168,18 @@ class BrowserTools:
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
-            resolved_element_meta=_resolved_element_meta(self.page, selector),
+            resolved_element_meta=meta,
         )
 
     def select_option(self, strategy: str, value: str, option: str, reasoning: str = "") -> ToolResult:
         check_action_allowed("select_option", self.safety)
         selector = build_selector(strategy, value)
         try:
-            self.page.locator(selector).first.select_option(option, timeout=3000)
+            element = self._one(selector)
+            meta = _resolved_element_meta(element)
+            element.select_option(option, timeout=3000)
+        except AmbiguousLocator as e:
+            return ToolResult(ok=False, observation=f"select_option refused: {e}")
         except Exception as e:
             return self._blocked() or ToolResult(ok=False, observation=f"select_option failed: {e}")
         _wait_for_settle(self.page)
@@ -134,7 +188,7 @@ class BrowserTools:
         return ToolResult(
             ok=True,
             observation=snapshot_text(self.page),
-            resolved_element_meta=_resolved_element_meta(self.page, selector),
+            resolved_element_meta=meta,
         )
 
     def read_state(self) -> ToolResult:

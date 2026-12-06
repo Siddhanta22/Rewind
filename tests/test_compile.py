@@ -94,3 +94,17 @@ def test_short_example_values_are_not_scrubbed_from_step_text():
     task = TASK.model_copy(update={"inputs": [DiscoveryInput(name="term", value="1", param_type="number")]})
     entry = _log(("click", {"strategy": "css", "value": "#go", "reasoning": "Click step 1 of the form"}))
     assert compile_artifact(entry, task, FINISH, run_id="r").steps[0].description == "Click step 1 of the form"
+
+
+def _with_meta(entry_args, meta):
+    log = _log(entry_args)
+    log.entries[0].resolved_element_meta = meta
+    return compile_artifact(log, TASK, FINISH, run_id="r").steps[0].locator
+
+
+def test_a_fallback_is_only_built_from_an_id_or_name_that_is_unique():
+    click = _click("#a")
+    shared = {"tag": "INPUT", "id": None, "name": "kind", "unique_id": False, "unique_name": False}
+    assert _with_meta(click, shared).fallback is None
+    own = {**shared, "unique_name": True}
+    assert _with_meta(click, own).fallback.value == 'input[name="kind"]'

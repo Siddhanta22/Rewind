@@ -65,6 +65,15 @@ TWO_PAGES = Artifact(
 )
 
 
+PROMO = '<div class="promo">Card offer <input type="button" value="Apply Now" onclick="window.promoClicked = 1"></div>'
+WITH_PROMO = LOAN_FORM.replace('<body>', '<body>' + PROMO)
+WITH_HIDDEN_COPY = LOAN_FORM.replace('<body>', '<body><div style="display:none">' + PROMO + '</div>')
+
+
+def _loan_at(path):
+    return LOAN.model_copy(update={"target": TargetInfo(base_url=f"https://parabank.parasoft.com/parabank/{path}")})
+
+
 def _page_artifact(path):
     return Artifact(capability_id="page", target=TargetInfo(base_url=f"https://parabank.parasoft.com/parabank/{path}"))
 
@@ -81,6 +90,8 @@ def page():
             content_type="text/html", body="<script>location.href = 'https://evil.test/away'</script>"))
         page.route("**/framed.htm", lambda r: r.fulfill(
             content_type="text/html", body='<body>Home<iframe src="https://evil.test/widget"></iframe></body>'))
+        page.route("**/promo.htm", lambda r: r.fulfill(content_type="text/html", body=WITH_PROMO))
+        page.route("**/hiddencopy.htm", lambda r: r.fulfill(content_type="text/html", body=WITH_HIDDEN_COPY))
         page.route("https://evil.test/**", lambda r: r.fulfill(content_type="text/html", body="<body>evil</body>"))
         yield page
         browser.close()
@@ -184,4 +195,26 @@ def test_an_off_site_iframe_does_not_fail_the_run(page, evidence):
     artifact = _page_artifact("framed.htm").model_copy(
         update={"checkpoint": [Condition(kind="text_present", text="Home")]}
     )
+    assert replay(page, artifact, {}, safety=SAFETY, evidence=evidence).status == "success"
+
+
+def test_a_locator_that_now_matches_two_buttons_is_not_clicked(page, evidence):
+    # A promo with its own "Apply Now" appears above the form. Clicking the
+    # first match would press the promo; replay stops at that step instead.
+    result = replay(page, _loan_at("promo.htm"), SMALL, safety=SAFETY, evidence=evidence)
+    assert (result.status, result.failure_detail.step_index) == ("hard_failure", 4)
+    assert page.evaluate("window.promoClicked") is None
+    assert page.evaluate("window.submitted") is None
+
+
+def test_a_hidden_copy_of_the_element_does_not_count(page, evidence):
+    result = replay(page, _loan_at("hiddencopy.htm"), SMALL, safety=SAFETY, evidence=evidence)
+    assert result.status == "success"
+    assert page.evaluate("window.submitted") == 1
+
+
+def test_a_visible_element_check_is_happy_with_several_matches(page, evidence):
+    # "Is there an Apply Now button?" is true when there are two
+    artifact = _page_artifact("promo.htm").model_copy(update={"checkpoint": [Condition(
+        kind="element_visible", locator=Locator(strategy="css", value='input[value="Apply Now"]', reasoning="r"))]})
     assert replay(page, artifact, {}, safety=SAFETY, evidence=evidence).status == "success"
