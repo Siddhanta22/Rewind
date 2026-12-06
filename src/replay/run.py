@@ -9,13 +9,13 @@ Usage:
 """
 
 import argparse
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+from src.config import MissingCredentials, login_params
 from src.observability.logger import EvidenceLogger
 from src.safety.config import SafetyConfig
 from src.safety.enforcement import artifact_needs_approval
@@ -68,14 +68,18 @@ def main() -> None:
                 "--no-escalation means there is no one to ask. Run without it to approve in the browser.\n",
             )
 
+    try:
+        creds = login_params()
+    except MissingCredentials as e:
+        parser.error(str(e))
+
     run_id = f"replay_{args.capability}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}"
     evidence = EvidenceLogger(run_id=run_id, run_type="replay", safety=safety)
 
-    login_params = {"username": os.environ["PARABANK_USERNAME"], "password": os.environ["PARABANK_PASSWORD"]}
     if target_artifact is None:
-        calls = [(login_artifact, login_params)]
+        calls = [(login_artifact, creds)]
     else:
-        calls = [(login_artifact, login_params), (target_artifact, params)]
+        calls = [(login_artifact, creds), (target_artifact, params)]
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=args.headless)

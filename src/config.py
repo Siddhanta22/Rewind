@@ -40,6 +40,19 @@ def rebase(url: str) -> str:
     return url
 
 
+class MissingCredentials(RuntimeError):
+    pass
+
+
+def login_params() -> dict[str, str]:
+    """The login capability's inputs, from PARABANK_USERNAME and PARABANK_PASSWORD."""
+    names = {"username": "PARABANK_USERNAME", "password": "PARABANK_PASSWORD"}
+    params = {key: os.environ.get(env_var, "") for key, env_var in names.items()}
+    if missing := [names[key] for key, value in params.items() if not value]:
+        raise MissingCredentials(f"Set {' and '.join(missing)} in .env or the environment.")
+    return params
+
+
 def canonicalize(url: str) -> str:
     """Inverse of rebase, so compiled artifacts don't record a local URL."""
     if url.startswith(base_url()):

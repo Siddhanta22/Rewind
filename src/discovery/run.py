@@ -9,7 +9,6 @@ Usage:
 """
 
 import argparse
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,8 +16,9 @@ import anthropic
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
-from src.config import app_url
+from src.config import login_params
 from src.observability.logger import EvidenceLogger
+from src.page_utils import login_by_hand
 from src.safety.config import SafetyConfig
 
 from .claude_loop import run_tool_loop
@@ -51,12 +51,9 @@ def main() -> None:
             # session deterministically first. Discovery for this capability
             # then starts already authenticated, same as it will during real
             # replay.
-            evidence.add_secret(os.environ["PARABANK_PASSWORD"])
-            page.goto(app_url("index.htm"))
-            page.fill('input[name="username"]', os.environ["PARABANK_USERNAME"])
-            page.fill('input[name="password"]', os.environ["PARABANK_PASSWORD"])
-            page.click('input[type="submit"]')
-            page.wait_for_load_state("networkidle")
+            creds = login_params()
+            evidence.add_secret(creds["password"])
+            login_by_hand(page, creds)
 
         page.goto(task.target_url)  # deterministic bootstrap, not an LLM decision
 

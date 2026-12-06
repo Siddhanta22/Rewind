@@ -12,7 +12,6 @@ names the failing step, while full details go to local run logs under runs/.
 
 import asyncio
 import json
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,6 +22,7 @@ from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
 from playwright.sync_api import sync_playwright
 
+from src.config import MissingCredentials, login_params
 from src.observability.logger import EvidenceLogger
 from src.replay.engine import ChainError, run_chain
 from src.replay.result import ReplayResult
@@ -119,9 +119,9 @@ def run_capability(
     artifacts: dict[str, Artifact], artifact: Artifact, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """Blocking: log in, then replay the capability, in a fresh headless browser."""
-    username = os.environ.get("PARABANK_USERNAME")
-    password = os.environ.get("PARABANK_PASSWORD")
-    if not (username and password):
+    try:
+        creds = login_params()
+    except MissingCredentials:
         return {"status": "server_error", "detail": "Server has no login credentials configured."}
     login = artifacts.get(SESSION_CAPABILITY)
     if login is None:
@@ -131,7 +131,7 @@ def run_capability(
     run_id = f"mcp_{artifact.capability_id}_{stamp}"
     evidence = EvidenceLogger(run_id, "replay", SAFETY, evidence_root=RUNS_ROOT)
     calls = [
-        (login, {"username": username, "password": password}),
+        (login, creds),
         (artifact, {name: str(value) for name, value in arguments.items()}),
     ]
 
