@@ -10,6 +10,8 @@ import fnmatch
 from typing import Any
 from urllib.parse import urlparse
 
+from playwright.sync_api import Page, Route
+
 from src.schema import Artifact
 
 from .config import SafetyConfig
@@ -31,6 +33,45 @@ def check_url_allowed(url: str, config: SafetyConfig) -> None:
         fnmatch.fnmatch(parsed.path, route) for route in config.allowed_routes
     ):
         raise SafetyViolation(f"Route not allowlisted: {parsed.path!r} (url={url!r})")
+
+
+class NavigationGuard:
+    """Refuses any page navigation that leaves the allowlist, whatever caused
+    it: a navigate step, a link click, a form post or a script redirect.
+    Checking only navigate steps let a click on an off-site link through.
+
+        with NavigationGuard(page, config) as guard:
+            ...act...
+            guard.raise_if_blocked()
+    """
+
+    def __init__(self, page: Page, config: SafetyConfig):
+        self.page = page
+        self.config = config
+        self.blocked: list[str] = []
+
+    def _handle(self, route: Route) -> None:
+        request = route.request
+        if request.is_navigation_request():
+            try:
+                check_url_allowed(request.url, self.config)
+            except SafetyViolation:
+                self.blocked.append(request.url)
+                route.abort("blockedbyclient")
+                return
+        route.fallback()  # allowed: let any other route handler, or the network, have it
+
+    def __enter__(self) -> "NavigationGuard":
+        self.page.route("**/*", self._handle)
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.page.unroute("**/*", self._handle)
+
+    def raise_if_blocked(self) -> None:
+        if self.blocked:
+            url, self.blocked = self.blocked[0], []
+            raise SafetyViolation(f"Navigation off the allowlist was blocked: {url!r}")
 
 
 def check_action_allowed(action: str, config: SafetyConfig) -> None:

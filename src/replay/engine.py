@@ -8,12 +8,18 @@ import time
 from playwright.sync_api import Page
 
 from src.config import rebase
-from src.escalation.handoff import InterventionContext, request_intervention
+from src.escalation.handoff import (
+    InterventionContext,
+    request_approval,
+    request_intervention,
+)
 from src.observability.logger import EvidenceLogger
 from src.page_utils import safe_text_snippet
 from src.safety.config import SafetyConfig
 from src.safety.enforcement import (
     ApprovalRequired,
+    NavigationGuard,
+    SafetyViolation,
     artifact_needs_approval,
     check_action_allowed,
     check_url_allowed,
@@ -61,7 +67,24 @@ def replay(
             "and escalation is off, so there is no one to ask"
         )
     evidence.log_event("replay_start", capability_id=artifact.capability_id, params=params)
+    # Every navigation, not just navigate steps, must stay on the allowlist:
+    # a click on an off-site link is refused here too.
+    with NavigationGuard(page, safety) as guard:
+        return _run_steps(page, artifact, params, target_url, guard,
+                          safety=safety, evidence=evidence, enable_escalation=enable_escalation)
 
+
+def _run_steps(
+    page: Page,
+    artifact: Artifact,
+    params: dict,
+    target_url: str,
+    guard: NavigationGuard,
+    *,
+    safety: SafetyConfig,
+    evidence: EvidenceLogger,
+    enable_escalation: bool,
+) -> ReplayResult:
     # Deterministic bootstrap, mirroring discovery: the artifact's steps
     # assume the page is already at the target - nothing else establishes
     # that, so replay must navigate there first, same as discovery does
@@ -72,42 +95,47 @@ def replay(
     # point below (a failed step, or a failed checkpoint) - never both,
     # so a replay can't pause-and-wait forever.
     escalated = False
+    approved = False  # one approval covers every risky step of this run
 
     for step in artifact.steps:
-        if enable_escalation and step.action == "click" and requires_human_confirmation("click", params, safety):
-            _escalate(
-                page,
-                evidence,
-                artifact.capability_id,
-                reason=f"Step {step.index}: risky action requires confirmation before proceeding "
-                f"(params: {params})",
-                step_index=step.index,
-            )
+        if (
+            enable_escalation
+            and not approved
+            and step.action == "click"
+            and requires_human_confirmation("click", params, safety)
+        ):
+            if not _ask_approval(page, evidence, artifact.capability_id, step, params):
+                return ReplayResult(status="approval_denied")
+            approved = True
+            if changed := _form_changes(page, artifact, step, params):
+                evidence.log_event("form_changed_during_approval", step_index=step.index, steps=changed)
+                return _hard_failure(
+                    page, step.index, f"The form to stay as approved, but steps {changed} changed during the pause"
+                )
         try:
             _execute_step(page, step, params, safety)
-        except Exception as e:
-            evidence.log_event("step_failed", step_index=step.index, error=str(e))
+            if guard.blocked:
+                raise SafetyViolation("navigation blocked")
+        except Exception as exc:
+            error: Exception = exc
+            if guard.blocked:  # the action itself may also have raised on the aborted navigation
+                evidence.log_event("navigation_blocked", step_index=step.index, url=guard.blocked[0])
+                error = SafetyViolation(f"Navigation off the allowlist was blocked: {guard.blocked[0]!r}")
+                guard.blocked.clear()
+            evidence.log_event("step_failed", step_index=step.index, error=str(error))
             evidence.save_screenshot(page, f"hard_failure_step_{step.index}")
             if enable_escalation and not escalated:
                 _escalate(
                     page,
                     evidence,
                     artifact.capability_id,
-                    reason=f"Step {step.index} ({step.action}) failed: {e}",
+                    reason=f"Step {step.index} ({step.action}) failed: {error}",
                     step_index=step.index,
                 )
                 escalated = True
                 break  # human may have completed the rest manually - skip
                 # remaining automated steps, go straight to the final check
-            return ReplayResult(
-                status="hard_failure",
-                failure_detail=FailureDetail(
-                    step_index=step.index,
-                    expected=step.description,
-                    observed_url=page.url,
-                    observed_text_snippet=safe_text_snippet(page, max_chars=300),
-                ),
-            )
+            return _hard_failure(page, step.index, f"{step.action} step: {step.description}")
         evidence.log_event("step_ok", step_index=step.index, action=step.action)
 
     if not escalated:
@@ -136,32 +164,57 @@ def replay(
         if not checkpoint_ok:
             evidence.log_event("checkpoint_failed", escalated=escalated)
             evidence.save_screenshot(page, "checkpoint_failed")
-            return ReplayResult(
-                status="hard_failure",
-                failure_detail=FailureDetail(
-                    step_index=None,
-                    expected="; ".join(c.description for c in artifact.checkpoint),
-                    observed_url=page.url,
-                    observed_text_snippet=safe_text_snippet(page, max_chars=300),
-                ),
-            )
+            return _hard_failure(page, None, "; ".join(c.description for c in artifact.checkpoint))
 
     try:
         outputs = extract_outputs(artifact.capability_id, page, artifact.outputs)
     except ValueError as e:
         evidence.log_event("output_extraction_failed", error=str(e))
-        return ReplayResult(
-            status="hard_failure",
-            failure_detail=FailureDetail(
-                step_index=None,
-                expected=str(e),
-                observed_url=page.url,
-                observed_text_snippet=safe_text_snippet(page, max_chars=300),
-            ),
-        )
+        return _hard_failure(page, None, str(e))
 
     evidence.log_event("replay_success", outputs=outputs, escalated=escalated)
     return ReplayResult(status="success", outputs=outputs)
+
+
+def _hard_failure(page: Page, step_index: int | None, expected: str) -> ReplayResult:
+    return ReplayResult(
+        status="hard_failure",
+        failure_detail=FailureDetail(
+            step_index=step_index,
+            expected=expected,
+            observed_url=page.url,
+            observed_text_snippet=safe_text_snippet(page, max_chars=300),
+        ),
+    )
+
+
+def _ask_approval(page: Page, evidence: EvidenceLogger, capability_id: str, step: Step, params: dict) -> bool:
+    context = InterventionContext(
+        run_id=evidence.run_id,
+        capability_id=capability_id,
+        mode="replay",
+        reason=f"Step {step.index} ({step.description}) needs approval for these values: {params}",
+        step_index=step.index,
+        current_url=page.url,
+        text_snippet=safe_text_snippet(page, max_chars=300),
+    )
+    return request_approval(page, context, evidence)
+
+
+def _form_changes(page: Page, artifact: Artifact, before: Step, params: dict) -> list[int]:
+    """Indices of the fill/select steps before `before` whose field no longer
+    holds what replay put there. What was approved is what gets submitted."""
+    changed = []
+    for step in artifact.steps:
+        if step.index >= before.index or step.action not in ("fill", "select_option") or step.locator is None:
+            continue
+        try:
+            current = resolve_locator(page, step.locator).input_value()
+        except Exception:
+            current = None
+        if current != substitute(step.value, params):
+            changed.append(step.index)
+    return changed
 
 
 def _escalate(

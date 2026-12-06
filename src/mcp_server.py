@@ -87,6 +87,8 @@ def _payload(result: ReplayResult, stage: str, run_id: str) -> dict[str, Any]:
         payload["outputs"] = result.outputs
     elif result.status == "known_outcome":
         payload["outcome_id"] = result.outcome_id
+    elif result.status == "approval_denied":
+        payload["failed_at"] = {"capability": stage}
     else:
         detail = result.failure_detail
         payload["failed_at"] = {

@@ -16,7 +16,9 @@ class FailureDetail(BaseModel):
 
 
 class ReplayResult(BaseModel):
-    status: Literal["success", "known_outcome", "hard_failure"]
+    # approval_denied: a person at the terminal declined a step that needed
+    # their approval. Nothing broke; the run stopped before that step.
+    status: Literal["success", "known_outcome", "hard_failure", "approval_denied"]
     outputs: dict[str, Any] = Field(default_factory=dict)
     outcome_id: str | None = None
     failure_detail: FailureDetail | None = None

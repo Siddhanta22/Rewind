@@ -32,6 +32,28 @@ class InterventionOutcome(BaseModel):
     page_changed: bool
 
 
+def request_approval(page: Page, context: InterventionContext, evidence: EvidenceLogger) -> bool:
+    """Ask the person at the terminal to approve one risky step. Only the
+    word "approve" approves; anything else, including just Enter, declines."""
+    evidence.save_screenshot(page, "approval_requested")
+    evidence.log_event("approval_requested", **context.model_dump())
+
+    print("\n" + "=" * 60)
+    print("APPROVAL NEEDED")
+    print("=" * 60)
+    print(f"capability:  {context.capability_id}")
+    print(f"step_index:  {context.step_index}")
+    print(f"reason:      {context.reason}")
+    print("-" * 60)
+    print("The filled-in form is open in the browser. Check it, but do not")
+    print("edit it: a form that changed during this pause is not submitted.")
+    print("=" * 60)
+    answer = input("Type 'approve' to submit, or anything else to cancel: ")
+    approved = answer.strip().lower() == "approve"
+    evidence.log_event("approval_granted" if approved else "approval_denied", step_index=context.step_index)
+    return approved
+
+
 def request_intervention(
     page: Page, context: InterventionContext, evidence: EvidenceLogger
 ) -> InterventionOutcome:
